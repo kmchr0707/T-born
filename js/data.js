@@ -5,13 +5,19 @@ window.LL_DATA = {
 
   // ゲーム全体の数値
   rules: {
-    info: 100,        // 情報ゲージの初期値
-    work: 100,        // 業務ゲージの初期値
-    budgetStart: 4,   // ステージ開始時の予算
-    budgetGain: 3,    // 毎ターン増える予算
-    budgetMax: 6,     // 予算の上限
-    workRegen: 1,     // 毎ターン回復する業務ゲージ
-    skillToAwaken: 2  // 必殺技に覚醒するまでに必要な「止めた回数」
+    info: 100,          // 情報ゲージの初期値
+    work: 100,          // 業務ゲージの初期値
+    budgetStart: 4,     // ステージ開始時の予算
+    budgetEvery: 4,     // 予算が1増えるまでの秒数
+    budgetMax: 6,       // 予算の上限
+    workRegen: 1,       // 10秒ごとに回復する業務ゲージ
+    skillToAwaken: 2,   // 必殺技に覚醒するまでに必要な「止めた回数」
+    warnSec: 8,         // 敵が来る何秒前に予兆を出すか
+    edgeSec: 6,         // 敵が隣の場所へ進むのにかかる秒数
+    replySec: 7,        // なりすましの依頼に答えるまでの制限時間（秒）
+    // 時間とともに増えるトラブル：ステージの決まった敵に加えて、そのステージの敵がランダムに追加で来る
+    // start: 何秒後から / gap: 最初の間隔（秒） / minGap: いちばん短い間隔 / shrink: 1回ごとに間隔を何倍にするか
+    escalate: { start: 15, gap: 13, minGap: 4, shrink: 0.85 }
   },
 
   // マップ上の場所の種類
@@ -26,7 +32,7 @@ window.LL_DATA = {
 
   // 守りのアクション（日常の言葉）
   // target: 置ける場所の種類（"global" は場所を選ばず全体にかかる）
-  // cost: 予算 / upkeep: 毎ターンの業務ゲージの負担 / once: 使い切り（業務への一回だけの負担）
+  // cost: 予算 / upkeep: 10秒ごとの業務ゲージの負担 / once: 使い切り（業務への一回だけの負担）/ duration: 効果の秒数
   // term: 振り返りの「現実では」に出す用語 / ult: 覚醒すると使える必殺技
   actions: [
     { id: "door", name: "扉を閉める", target: ["entrance"], cost: 2, upkeep: 3,
@@ -35,29 +41,29 @@ window.LL_DATA = {
     { id: "mfa", name: "鍵を二重にする", target: ["entrance"], cost: 2, upkeep: 1,
       desc: "合鍵を持った敵が入口を通れなくなる。",
       term: "多要素認証", ult: "mfa" },
-    { id: "patch", name: "隙間をふさぐ", target: ["entrance"], cost: 1, once: 2, duration: 3,
-      desc: "入口のひびを消し、3ターンの間ひびができなくなる。",
+    { id: "patch", name: "隙間をふさぐ", target: ["entrance"], cost: 1, once: 2, duration: 30,
+      desc: "入口のひびを消し、30秒の間ひびができなくなる。",
       term: "ソフトの更新（パッチ）", ult: "zeroday" },
     { id: "watch", name: "見張りを置く", target: ["desk", "shared", "vault"], cost: 2, upkeep: 0,
       desc: "その部屋に潜んでいる敵を見つけて追い出す。",
       term: "ログ監視", ult: "soc" },
     { id: "split", name: "部屋を分ける", target: ["desk", "shared"], cost: 2, upkeep: 2,
-      desc: "その部屋から奥へ進むのに2ターンかかるようになる。",
+      desc: "その部屋から奥へ進む敵の速さが半分になる。",
       term: "アクセス権の最小化", ult: "zerotrust" },
     { id: "encrypt", name: "中身を隠す", target: ["vault"], cost: 2, upkeep: 1,
       desc: "金庫の情報が持ち出されても、ほとんど読めなくなる。",
       term: "暗号化", ult: "encrypt" },
     { id: "backup", name: "控えをとる", target: ["global"], cost: 2, upkeep: 0,
-      desc: "凍らされた部屋を次のターンに元に戻せる。",
+      desc: "凍らされた部屋をすぐに元に戻せる。",
       term: "バックアップ", ult: "restore" },
     { id: "patrol", name: "見回る", target: ["shared"], cost: 1, upkeep: 0,
       desc: "開けっぱなしの共有リンクを見つけて閉じる。",
       term: "設定の見直し" },
-    { id: "train", name: "練習する", target: ["desk"], cost: 1, once: 5, duration: 3,
-      desc: "3ターンの間、社員がだましにかかりにくくなる。練習中は仕事が少し止まる。",
+    { id: "train", name: "練習する", target: ["desk"], cost: 1, once: 5, duration: 30,
+      desc: "30秒の間、社員がだましにかかりにくくなる。練習中は仕事が少し止まる。",
       term: "セキュリティ訓練" },
-    { id: "test", name: "外から試す", target: ["global"], cost: 1, once: 0, duration: 2,
-      desc: "2ターン先までの敵の動きと入口をすべて予告する。",
+    { id: "test", name: "外から試す", target: ["global"], cost: 1, once: 0, duration: 20,
+      desc: "20秒の間、この先20秒に来る敵の名前と入口をすべて予告する。",
       term: "侵入テスト", ult: "blackbox" },
     { id: "carry", name: "持ち出しを決める", target: ["global"], cost: 1, upkeep: 1,
       desc: "大事な情報を端末に入れて持ち歩かない決まりを作る。",
@@ -69,31 +75,31 @@ window.LL_DATA = {
 
   // 必殺技（用語の名前を持つ、覚醒した守り）
   ultimates: {
-    firewall: { name: "ファイアウォール", turns: 3,
-      desc: "3ターンの間、すべての入口で怪しい通信だけを止める。業務は止まらない。",
+    firewall: { name: "ファイアウォール", sec: 25,
+      desc: "25秒の間、すべての入口で怪しい通信だけを止める。業務は止まらない。",
       real: "現実のファイアウォールも、許可していない通信だけを入口で止める仕組みです。" },
-    mfa: { name: "多要素認証", turns: 99,
+    mfa: { name: "多要素認証", sec: 999,
       desc: "このステージの間、合鍵による侵入をすべて無効にする。",
       real: "パスワードに加えてスマホでの確認などを求めるので、盗まれたパスワードだけでは入れません。" },
-    zeroday: { name: "ゼロデイパッチ", turns: 5,
-      desc: "すべてのひびを消し、5ターンの間ひびができなくなる。",
+    zeroday: { name: "ゼロデイパッチ", sec: 45,
+      desc: "すべてのひびを消し、45秒の間ひびができなくなる。",
       real: "弱点が見つかったらすぐ更新することで、攻撃に使われる前に穴をふさげます。" },
-    soc: { name: "SOC（セキュリティ監視センター）", turns: 0,
+    soc: { name: "SOC（セキュリティ監視センター）", sec: 0,
       desc: "マップ上のすべての敵を見つけて追い出す。",
       real: "SOCは、会社全体の記録を一か所で見張り、異常をすぐに見つけるチームです。" },
-    zerotrust: { name: "ゼロトラスト", turns: 3,
-      desc: "3ターンの間、すべての部屋で敵の移動に2ターンかかる。",
+    zerotrust: { name: "ゼロトラスト", sec: 25,
+      desc: "25秒の間、すべての敵の速さが半分になる。",
       real: "「中にいるから安全」と考えず、毎回確認するという考え方です。" },
-    encrypt: { name: "暗号化", turns: 3,
-      desc: "3ターンの間、持ち出された情報がまったく読めなくなる。",
+    encrypt: { name: "暗号化", sec: 25,
+      desc: "25秒の間、持ち出された情報がまったく読めなくなる。",
       real: "暗号化されたデータは、鍵を持たない人には意味のない文字の並びに見えます。" },
-    restore: { name: "バックアップ復旧", turns: 0,
+    restore: { name: "バックアップ復旧", sec: 0,
       desc: "凍らされた部屋をすべて元に戻し、人質を取る敵を追い出す。",
       real: "別の場所に控えがあれば、身代金を払わずに元に戻せます。" },
-    blackbox: { name: "ブラックボックステスト", turns: 3,
-      desc: "3ターンの間、敵がどこから来るかをすべて予告し、ひびも消す。",
+    blackbox: { name: "ブラックボックステスト", sec: 25,
+      desc: "25秒の間、敵がどこから来るかをすべて予告し、ひびも消す。",
       real: "中身を見ずに攻撃者と同じ目線で試し、弱点を先に見つけるテストです。" },
-    deepfake: { name: "ディープフェイク検知", turns: 99,
+    deepfake: { name: "ディープフェイク検知", sec: 999,
       desc: "このステージの間、なりすましの依頼をすべて自動で見破る。",
       real: "AIで作られた偽の声や映像には不自然な点があり、確認の手順で見破れます。" }
   },
@@ -163,11 +169,12 @@ window.LL_DATA = {
   // ステージ
   // nodes: マップの場所（x,y は 0〜100 の位置）
   // path: 敵が奥へ進む順番（机 → 共有 → 金庫）
-  // spawns: turn: 何ターン目の終わりに来るか / enemy / at: 入口 / hint: 予兆
+  // time: ステージの長さ（秒） / crackEvery: ひびができる間隔（秒）
+  // spawns: time: 何秒後に来るか / enemy / at: 入口 / hint: 予兆
   // town: 「その後の町」の文章（守り切れた / 少し漏れた / たくさん漏れた）
   stages: [
     {
-      id: "tutorial", name: "見習い初日：町のパン屋さん", place: "町のパン屋さん", turns: 3, tutorial: true,
+      id: "tutorial", name: "見習い初日：町のパン屋さん", place: "町のパン屋さん", time: 25, tutorial: true,
       intro: "ミナトハラの町で一番古いパン屋さん。予約のお客さん名簿を守ろう。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 30 },
@@ -178,8 +185,8 @@ window.LL_DATA = {
       ],
       path: ["desk", "shared", "vault"],
       spawns: [
-        { turn: 1, enemy: "kaginusumi", at: "web", hint: "予約サイトに、海外から何度もログインしようとする動きがある。" },
-        { turn: 2, enemy: "uchigawa", at: "desk", hint: "閉店後も残っている店員さんが、お客さん名簿をじっと見ている。" }
+        { time: 6, enemy: "kaginusumi", at: "web", hint: "予約サイトに、海外から何度もログインしようとする動きがある。" },
+        { time: 14, enemy: "uchigawa", at: "desk", hint: "閉店後も残っている店員さんが、お客さん名簿をじっと見ている。" }
       ],
       town: {
         safe: "パン屋さんのお客さん名簿は守られた。明日も焼きたてのパンが予約どおりに届く。",
@@ -188,7 +195,7 @@ window.LL_DATA = {
       }
     },
     {
-      id: "shop", name: "ステージ1：町のネットショップ", place: "町のネットショップ", turns: 6,
+      id: "shop", name: "ステージ1：町のネットショップ", place: "町のネットショップ", time: 75,
       intro: "町の特産品を売るネットショップ。会員の名前、住所、パスワードが狙われている。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
@@ -199,12 +206,12 @@ window.LL_DATA = {
       ],
       path: ["desk", "shared", "vault"],
       spawns: [
-        { turn: 1, enemy: "turibari", at: "mail", hint: "「至急：アカウントが停止されます」という見慣れないメールが届き始めた。" },
-        { turn: 2, enemy: "kaginusumi", at: "web", hint: "ログイン画面で、深夜に何百回もログイン失敗が続いている。" },
-        { turn: 3, enemy: "turibari", at: "mail", hint: "取引先を名乗るメールに、ログイン画面へのリンクが付いている。" },
-        { turn: 4, enemy: "kaginusumi", at: "web", hint: "他のサービスから流出したパスワード一覧が出回っているらしい。" },
-        { turn: 5, enemy: "turibari", at: "mail", hint: "「請求書を確認してください」というメールが、知らない送信元から届いた。" },
-        { turn: 5, enemy: "kaginusumi", at: "web", hint: "普段使われない国からのログインが記録された。" }
+        { time: 8, enemy: "turibari", at: "mail", hint: "「至急：アカウントが停止されます」という見慣れないメールが届き始めた。" },
+        { time: 19, enemy: "kaginusumi", at: "web", hint: "ログイン画面で、深夜に何百回もログイン失敗が続いている。" },
+        { time: 30, enemy: "turibari", at: "mail", hint: "取引先を名乗るメールに、ログイン画面へのリンクが付いている。" },
+        { time: 41, enemy: "kaginusumi", at: "web", hint: "他のサービスから流出したパスワード一覧が出回っているらしい。" },
+        { time: 52, enemy: "turibari", at: "mail", hint: "「請求書を確認してください」というメールが、知らない送信元から届いた。" },
+        { time: 52, enemy: "kaginusumi", at: "web", hint: "普段使われない国からのログインが記録された。" }
       ],
       town: {
         safe: "会員情報は守られた。町の人は今日も安心して特産品を注文している。",
@@ -213,7 +220,7 @@ window.LL_DATA = {
       }
     },
     {
-      id: "school", name: "ステージ2：ミナトハラ小学校", place: "ミナトハラ小学校", turns: 6,
+      id: "school", name: "ステージ2：ミナトハラ小学校", place: "ミナトハラ小学校", time: 75,
       intro: "子どもたちの名簿や写真を扱う小学校。先生たちは忙しく、設定や持ち物の確認が後回しになりがち。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 30 },
@@ -225,12 +232,12 @@ window.LL_DATA = {
       ],
       path: ["desk", "shared", "vault"],
       spawns: [
-        { turn: 1, enemy: "akeppa", at: "link", hint: "運動会の写真フォルダのリンクが、保護者以外にも開かれている。" },
-        { turn: 2, enemy: "okiwasure", at: "device", hint: "先生が成績をまとめるため、PCを家に持ち帰ろうとしている。" },
-        { turn: 3, enemy: "turibari", at: "mail", hint: "「教育委員会」を名乗るメールに、ファイルが添付されている。" },
-        { turn: 4, enemy: "akeppa", at: "link", hint: "新しく作った共有フォルダが「リンクを知っている全員」に公開されている。" },
-        { turn: 5, enemy: "okiwasure", at: "device", hint: "名簿を入れたUSBメモリが一本見当たらない。" },
-        { turn: 6, enemy: "akeppa", at: "link", hint: "検索サイトで、学校の資料のファイル名が見つかったと連絡があった。" }
+        { time: 8, enemy: "akeppa", at: "link", hint: "運動会の写真フォルダのリンクが、保護者以外にも開かれている。" },
+        { time: 19, enemy: "okiwasure", at: "device", hint: "先生が成績をまとめるため、PCを家に持ち帰ろうとしている。" },
+        { time: 30, enemy: "turibari", at: "mail", hint: "「教育委員会」を名乗るメールに、ファイルが添付されている。" },
+        { time: 41, enemy: "akeppa", at: "link", hint: "新しく作った共有フォルダが「リンクを知っている全員」に公開されている。" },
+        { time: 52, enemy: "okiwasure", at: "device", hint: "名簿を入れたUSBメモリが一本見当たらない。" },
+        { time: 63, enemy: "akeppa", at: "link", hint: "検索サイトで、学校の資料のファイル名が見つかったと連絡があった。" }
       ],
       town: {
         safe: "子どもたちの名前も写真も守られた。保護者も安心して学校に通わせている。",
@@ -239,7 +246,7 @@ window.LL_DATA = {
       }
     },
     {
-      id: "delivery", name: "ステージ3：配送センター", place: "配送センター", turns: 6, crackEvery: 2,
+      id: "delivery", name: "ステージ3：配送センター", place: "配送センター", time: 75, crackEvery: 20,
       intro: "町中の荷物を届ける配送センター。古い配送システムの更新が後回しになっている。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
@@ -250,11 +257,11 @@ window.LL_DATA = {
       ],
       path: ["desk", "shared", "vault"],
       spawns: [
-        { turn: 2, enemy: "sukima", at: "web", hint: "配送システムに重大な弱点が見つかったというニュースが流れた。" },
-        { turn: 3, enemy: "hitojichi", at: "web", hint: "「データを返してほしければ支払え」という予告文が届いた。" },
-        { turn: 4, enemy: "sukima", at: "web", hint: "配送システムに、おかしな文字列が何度も送られている。" },
-        { turn: 5, enemy: "hitojichi", at: "web", hint: "社内のファイル名が、見慣れない名前に変わり始めた。" },
-        { turn: 6, enemy: "sukima", at: "web", hint: "更新されていないソフトが、まだ残っているらしい。" }
+        { time: 19, enemy: "sukima", at: "web", hint: "配送システムに重大な弱点が見つかったというニュースが流れた。" },
+        { time: 30, enemy: "hitojichi", at: "web", hint: "「データを返してほしければ支払え」という予告文が届いた。" },
+        { time: 41, enemy: "sukima", at: "web", hint: "配送システムに、おかしな文字列が何度も送られている。" },
+        { time: 52, enemy: "hitojichi", at: "web", hint: "社内のファイル名が、見慣れない名前に変わり始めた。" },
+        { time: 63, enemy: "sukima", at: "web", hint: "更新されていないソフトが、まだ残っているらしい。" }
       ],
       town: {
         safe: "荷物は今日も時間どおりに届いた。お店の棚にも商品が並んでいる。",
@@ -263,7 +270,7 @@ window.LL_DATA = {
       }
     },
     {
-      id: "hospital", name: "ステージ4：町の病院", place: "町の病院", turns: 6,
+      id: "hospital", name: "ステージ4：町の病院", place: "町の病院", time: 70,
       intro: "町の人の病気や薬の記録（カルテ）を守る病院。中で働く人の動きにも目を配ろう。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
@@ -274,11 +281,11 @@ window.LL_DATA = {
       ],
       path: ["desk", "shared", "vault"],
       spawns: [
-        { turn: 1, enemy: "uchigawa", at: "desk", hint: "退職予定の職員が、担当外のカルテを何度も開いている。" },
-        { turn: 2, enemy: "narisuma", at: "phone", hint: "院長を名乗る人から、急ぎの電話がかかってきそうだ。" },
-        { turn: 3, enemy: "turibari", at: "mail", hint: "「保険の手続き」を名乗るメールが受付に届いた。" },
-        { turn: 4, enemy: "uchigawa", at: "desk", hint: "深夜に一人の職員が、大量のファイルをダウンロードしている。" },
-        { turn: 5, enemy: "narisuma", at: "phone", hint: "取引先の薬局を名乗る人が、患者リストを送ってほしいと言っている。" }
+        { time: 8, enemy: "uchigawa", at: "desk", hint: "退職予定の職員が、担当外のカルテを何度も開いている。" },
+        { time: 19, enemy: "narisuma", at: "phone", hint: "院長を名乗る人から、急ぎの電話がかかってきそうだ。" },
+        { time: 30, enemy: "turibari", at: "mail", hint: "「保険の手続き」を名乗るメールが受付に届いた。" },
+        { time: 41, enemy: "uchigawa", at: "desk", hint: "深夜に一人の職員が、大量のファイルをダウンロードしている。" },
+        { time: 52, enemy: "narisuma", at: "phone", hint: "取引先の薬局を名乗る人が、患者リストを送ってほしいと言っている。" }
       ],
       town: {
         safe: "カルテは守られた。町の人は安心して病院に通っている。",
@@ -287,7 +294,7 @@ window.LL_DATA = {
       }
     },
     {
-      id: "townhall", name: "ステージ5：町役場（ボス）", place: "町役場", turns: 7, boss: "mirage",
+      id: "townhall", name: "ステージ5：町役場（ボス）", place: "町役場", time: 90, boss: "mirage",
       intro: "町民全員の情報を持つ町役場。2026年型の敵、ミラージュが現れた。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 20 },
@@ -300,11 +307,11 @@ window.LL_DATA = {
       ],
       path: ["desk", "shared", "vault"],
       spawns: [
-        { turn: 2, enemy: "narisuma", at: "phone", hint: "町長そっくりの顔と声で、動画通話がかかってきそうだ。" },
-        { turn: 3, enemy: "kaginusumi", at: "web", hint: "前のステージで漏れたパスワードで、町のサイトにログインしようとする動きがある。" },
-        { turn: 4, enemy: "uchigawa", at: "desk", hint: "一人の職員が、住民情報を大量に開いている。" },
-        { turn: 4, enemy: "narisuma", at: "phone", hint: "町長から「至急、住民リストを送って」と動画通話が来そうだ。" },
-        { turn: 6, enemy: "narisuma", at: "phone", hint: "また町長そっくりの動画通話がかかってきそうだ。" }
+        { time: 19, enemy: "narisuma", at: "phone", hint: "町長そっくりの顔と声で、動画通話がかかってきそうだ。" },
+        { time: 30, enemy: "kaginusumi", at: "web", hint: "前のステージで漏れたパスワードで、町のサイトにログインしようとする動きがある。" },
+        { time: 41, enemy: "uchigawa", at: "desk", hint: "一人の職員が、住民情報を大量に開いている。" },
+        { time: 41, enemy: "narisuma", at: "phone", hint: "町長から「至急、住民リストを送って」と動画通話が来そうだ。" },
+        { time: 63, enemy: "narisuma", at: "phone", hint: "また町長そっくりの動画通話がかかってきそうだ。" }
       ],
       town: {
         safe: "ミラージュの幻は消えた。偽の動画にだまされる人も、AIから情報が流れ出すこともなくなった。",
@@ -322,12 +329,12 @@ window.LL_DATA = {
   tutorial: [
     { text: "ようこそ、見習いホワイトハッカーさん。わたしは先輩のアオイ。今日はこの町のパン屋さんを一緒に守ってもらうよ。", wait: "next" },
     { text: "まず「サイバー攻撃」とは、ネットやパソコンを使って、情報やシステムを狙い、盗む、止める、だますことだよ。盗まれた情報は、町の人の暮らしを直接おびやかすんだ。", wait: "next" },
-    { text: "これがパン屋さんのマップ。左の「入口」から敵が入り、机、ファイルと進んで、右の「金庫」（お客さん名簿）を持ち出すと情報漏洩になる。", wait: "next", focus: "board" },
-    { text: "上のゲージを見て。情報ゲージは漏れると減る。業務ゲージは守りを固めすぎると減る。どちらかが0になったら負け。守りすぎもダメなのがこのゲームのポイントだよ。", wait: "next", focus: "gauges" },
+    { text: "これがパン屋さんのネットワーク。左の入口から敵が入り、机、ファイルと進んで、右の金庫（お客さん名簿）にたどり着くと情報漏洩になる。敵は待ってくれない。時間とともにどんどん進んでくるよ。", wait: "next", focus: "board" },
+    { text: "上のゲージを見て。情報ゲージは漏れると減る。業務ゲージは守りを固めすぎると減っていく。どちらかが0になったら負け。予算は時間とともにたまるよ。", wait: "next", focus: "hud" },
     { text: "右の「予兆」を見て。予約サイトに、合鍵を持った敵が来そうだ。「扉を閉める」を選んで、マップの「予約サイト」をタップしてみて。", wait: "place:door", only: ["door"] },
-    { text: "扉を閉めると敵は入れない。でも、業務ゲージの負担が増えたのがわかるかな。予約サイトの仕事も止まるからなんだ。準備ができたら「ターン終了」を押そう。", wait: "end" },
+    { text: "扉を閉めると、そこからは入れない。でも予約サイトの仕事も止まるから、業務ゲージが少しずつ減っていくよ。時間を動かすから、敵がどうなるか見ていて。", wait: "block" },
     { text: "合鍵の敵を止めた！次の予兆を見て。今度の敵は最初から中にいる「見えない敵」だ。扉では止まらないよ。「見張りを置く」を選んで「店員さんの机」に置いてみて。", wait: "place:watch", only: ["watch"] },
-    { text: "見張りがあれば、潜んでいる敵を見つけて追い出せる。扉と見張り、守りを重ねるのが大事なんだ。「ターン終了」を押そう。", wait: "end" },
-    { text: "見えない敵も追い出せた！最後のターンは自由に動いてみて。使わない守りはタップで外せるよ。業務ゲージを回復させてもいい。「ターン終了」でチュートリアルは終わりだよ。", wait: "end" }
+    { text: "見張りがあれば、潜んでいる敵を見つけて追い出せる。扉と見張り、守りを重ねるのが大事なんだ。", wait: "block" },
+    { text: "見えない敵も追い出せた！あとは時間いっぱいまで自由に守ってみて。使わない守りはタップで外せるよ。業務ゲージが減りすぎないように気をつけてね。", wait: "next" }
   ]
 };

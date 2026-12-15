@@ -3,50 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LEAK/LOCK プロトタイプ</title>
-<meta name="claude:search" content="情報漏洩をテーマにしたターン制の戦略ゲームのプロトタイプ。町のお店や学校のマップに守りを置き、入り込んで情報を持ち出そうとする敵を止めます。情報ゲージと業務ゲージのバランスを取りながら、サイバー攻撃の仕組みと暮らしへの影響を学べます。タワーディフェンス風の学習ゲーム。">
+<title>LEAK/LOCK</title>
+<meta name="claude:search" content="情報漏洩をテーマにしたリアルタイムの防衛ゲーム。黒地のネットワーク図に守りを置き、時間とともに増えるサイバー攻撃から町のお店や学校、病院の情報を制限時間まで守り切ります。タイトル画面、ステージ選択、設定、チュートリアル付き。ハッカー風のタワーディフェンス型学習ゲーム。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Noto+Sans+JP:wght@400;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><b>LEAK<span>/</span>LOCK</b><small id="stageName">読み込み中</small></div>
-  <div class="gauges" id="gauges">
-    <div class="g" id="gInfo"><label>情報（LEAK）</label><div class="bar"><i></i></div><em></em></div>
-    <div class="g" id="gWork"><label>業務（LOCK）</label><div class="bar"><i></i></div><em></em></div>
-    <div class="stat"><label>予算</label><em id="budget"></em></div>
-    <div class="stat"><label>ターン</label><em id="turn"></em></div>
+
+<!-- タイトル画面 -->
+<section class="title" id="title">
+  <div class="tinner">
+    <p class="boot">root@minatohara:~$ ./leaklock --start</p>
+    <h1>LEAK<span>/</span>LOCK</h1>
+    <p class="lead">2026年の町ミナトハラ。サイバー攻撃から、町の情報を守り切れ。</p>
+    <nav class="menu">
+      <button id="tStart" class="primary">はじめる</button>
+      <button id="tSelect">ステージをえらぶ</button>
+      <button id="tBook">必殺技の図鑑</button>
+      <button id="tSettings">設定</button>
+    </nav>
   </div>
-</header>
-
-<main class="play">
-  <section class="board" id="board">
-    <svg id="map" viewBox="0 0 1000 560" role="img" aria-label="マップ"></svg>
-    <p class="mapnote" id="mapnote"></p>
-  </section>
-  <aside class="side">
-    <div class="card">
-      <h2>予兆</h2>
-      <ul id="hints" class="hints"></ul>
-    </div>
-    <div class="card">
-      <h2>守りのアクション</h2>
-      <p class="sub">選んでからマップの場所をタップ。置いた守りはタップで外せます。</p>
-      <div id="actions" class="actions"></div>
-    </div>
-    <div class="card" id="ultCard">
-      <h2>必殺技</h2>
-      <div id="ults" class="ults"></div>
-    </div>
-    <button id="endTurn" class="end">ターン終了</button>
-  </aside>
-</main>
-
-<section class="logband">
-  <h2>このステージの記録</h2>
-  <ol id="log" class="log"></ol>
 </section>
+
+<!-- ゲーム画面 -->
+<section class="game" id="game" hidden>
+  <header class="hud" id="hud">
+    <button id="pause" class="icon" aria-label="一時停止">II</button>
+    <div class="stage"><small id="stageName"></small><b id="time">0:00</b></div>
+    <div class="g" id="gInfo"><label>情報</label><div class="bar"><i></i></div><em></em></div>
+    <div class="g" id="gWork"><label>業務</label><div class="bar"><i></i></div><em></em></div>
+    <div class="budget"><label>予算</label><b id="budget"></b><div class="bbar"><i id="bfill"></i></div></div>
+  </header>
+
+  <main class="play">
+    <section class="board" id="board">
+      <svg id="map" viewBox="0 0 1000 560" role="img" aria-label="ネットワークマップ"></svg>
+      <ol class="feed" id="feed"></ol>
+      <p class="mapnote" id="mapnote"></p>
+    </section>
+    <aside class="side">
+      <div class="card alerts">
+        <h2>予兆</h2>
+        <div id="reqs"></div>
+        <ul id="hints" class="hints"></ul>
+      </div>
+      <div class="card">
+        <h2>守り</h2>
+        <div id="actions" class="actions"></div>
+      </div>
+      <div class="card" id="ultCard" hidden>
+        <h2>必殺技</h2>
+        <div id="ults" class="ults"></div>
+      </div>
+    </aside>
+  </main>
+</section>
+
+<div class="cutin" id="cutin" hidden><small>ULTIMATE</small><b></b><p></p></div>
 
 <div class="tut" id="tut" hidden>
   <div class="tutbox">
