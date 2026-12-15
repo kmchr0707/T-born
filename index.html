@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEAK/LOCK プロトタイプ</title>
+<meta name="claude:search" content="情報漏洩をテーマにしたターン制の戦略ゲームのプロトタイプ。町のお店や学校のマップに守りを置き、入り込んで情報を持ち出そうとする敵を止めます。情報ゲージと業務ゲージのバランスを取りながら、サイバー攻撃の仕組みと暮らしへの影響を学べます。タワーディフェンス風の学習ゲーム。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Noto+Sans+JP:wght@400;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>LEAK<span>/</span>LOCK</b><small id="stageName">読み込み中</small></div>
+  <div class="gauges" id="gauges">
+    <div class="g" id="gInfo"><label>情報（LEAK）</label><div class="bar"><i></i></div><em></em></div>
+    <div class="g" id="gWork"><label>業務（LOCK）</label><div class="bar"><i></i></div><em></em></div>
+    <div class="stat"><label>予算</label><em id="budget"></em></div>
+    <div class="stat"><label>ターン</label><em id="turn"></em></div>
+  </div>
+</header>
+
+<main class="play">
+  <section class="board" id="board">
+    <svg id="map" viewBox="0 0 1000 560" role="img" aria-label="マップ"></svg>
+    <p class="mapnote" id="mapnote"></p>
+  </section>
+  <aside class="side">
+    <div class="card">
+      <h2>予兆</h2>
+      <ul id="hints" class="hints"></ul>
+    </div>
+    <div class="card">
+      <h2>守りのアクション</h2>
+      <p class="sub">選んでからマップの場所をタップ。置いた守りはタップで外せます。</p>
+      <div id="actions" class="actions"></div>
+    </div>
+    <div class="card" id="ultCard">
+      <h2>必殺技</h2>
+      <div id="ults" class="ults"></div>
+    </div>
+    <button id="endTurn" class="end">ターン終了</button>
+  </aside>
+</main>
+
+<section class="logband">
+  <h2>このステージの記録</h2>
+  <ol id="log" class="log"></ol>
+</section>
+
+<div class="tut" id="tut" hidden>
+  <div class="tutbox">
+    <div class="face" aria-hidden="true"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="#04090c" stroke="#2ef2c0"/><path d="M10 58 Q10 30 30 12 Q50 30 50 58 Z" fill="#0d1f26" stroke="#2ef2c0" stroke-width="1.5"/><ellipse cx="30" cy="38" rx="11" ry="13" fill="#04090c"/><rect x="22" y="34" width="6" height="3" fill="#2ef2c0"/><rect x="32" y="34" width="6" height="3" fill="#2ef2c0"/></svg></div>
+    <div><b>AOI // 先輩ホワイトハッカー</b><p id="tutText"></p><button id="tutNext">次へ</button></div>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="mbox" id="mbox"></div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
