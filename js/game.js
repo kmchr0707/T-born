@@ -346,32 +346,36 @@ function drawMap() {
     edges.push([near, n, true]);
   });
   const sel = S.sel && ACT[S.sel];
-  let svg = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6ebe3"/><stop offset="1" stop-color="#f3f8f4"/></linearGradient></defs>
-    <rect width="1000" height="560" rx="14" fill="url(#sky)"/>`;
-  svg += edges.map(([a, b, ex]) => { const [x1, y1] = P(a), [x2, y2] = P(b); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ex ? "#c97a6b" : "#9fb9b0"}" stroke-width="${ex ? 6 : 14}" stroke-linecap="round" ${ex ? 'stroke-dasharray="10 10"' : ""}/>`; }).join("");
+  let svg = `<defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#0f2730" stroke-width="1"/></pattern>
+    <radialGradient id="glow"><stop offset="0" stop-color="#2ef2c0" stop-opacity=".12"/><stop offset="1" stop-color="#2ef2c0" stop-opacity="0"/></radialGradient></defs>
+    <rect width="1000" height="560" fill="#04090c"/><rect width="1000" height="560" fill="url(#grid)"/><ellipse cx="500" cy="280" rx="520" ry="300" fill="url(#glow)"/>`;
+  svg += edges.map(([a, b, ex]) => {
+    const [x1, y1] = P(a), [x2, y2] = P(b), c = ex ? "#ff3b5c" : "#39c6ff";
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-opacity=".18" stroke-width="10"/>
+      <line class="flow" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="2" stroke-dasharray="${ex ? "4 8" : "14 10"}"/>`;
+  }).join("");
   svg += st.nodes.map(n => {
-    const [x, y] = P(n), k = D.nodeKinds[n.kind], w = 150, h = 78;
-    const ok = sel && sel.target.includes(n.kind);
-    const frozen = S.frozen.has(n.id);
+    const [x, y] = P(n), k = D.nodeKinds[n.kind], w = 156, h = 70, L = x - w / 2, T = y - h / 2;
+    const ok = sel && sel.target.includes(n.kind), frozen = S.frozen.has(n.id), c = ok ? "#ffd23f" : k.color;
     const chips = (S.placed[n.id] || []).map(a => ACT[a].name)
       .concat(S.timers.patch[n.id] > 0 ? ["更新ずみ"] : [], S.timers.train[n.id] > 0 ? ["練習中"] : []);
+    const br = (cx, cy, dx, dy) => `<path d="M${cx} ${cy + dy * 14}V${cy}H${cx + dx * 14}" stroke="${c}" stroke-width="3" fill="none"/>`;
     return `<g class="node" data-id="${esc(n.id)}" style="cursor:pointer" tabindex="0" role="button" aria-label="${esc(n.name)}">
-      <rect x="${x - w / 2 + 4}" y="${y - h / 2 + 6}" width="${w}" height="${h}" rx="14" fill="#0002"/>
-      <rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="14" fill="${frozen ? "#bfe3f2" : "#fff"}" stroke="${ok ? "#e0a100" : k.color}" stroke-width="${ok ? 6 : 3}"/>
-      <path d="M${x - w / 2} ${y - h / 2 + 14} q0 -14 14 -14 h${w - 28} q14 0 14 14 v8 h-${w} z" fill="${k.color}"/>
-      <text x="${x}" y="${y + 8}" text-anchor="middle" font-size="19" font-weight="700" fill="#13302d">${esc(n.name)}</text>
-      ${frozen ? `<text x="${x}" y="${y + 30}" text-anchor="middle" font-size="14" fill="#1b5f80">凍結中</text>` : ""}
-      ${S.cracks.has(n.id) ? `<path d="M${x + 40} ${y - 30} l-12 16 l10 6 l-14 20" stroke="#b84a3a" stroke-width="4" fill="none"/><text x="${x + 46}" y="${y - 22}" font-size="14" fill="#b84a3a">ひび</text>` : ""}
-      ${chips.map((c, i) => `<g><rect x="${x - 70}" y="${y + h / 2 + 6 + i * 26}" width="140" height="22" rx="11" fill="#1f7a66"/><text x="${x}" y="${y + h / 2 + 22 + i * 26}" text-anchor="middle" font-size="14" fill="#fff">${esc(c)}</text></g>`).join("")}
+      <rect x="${L}" y="${T}" width="${w}" height="${h}" fill="${frozen ? "#0b2a3a" : "#07131a"}" stroke="${c}" stroke-opacity="${ok ? 1 : .45}" stroke-width="${ok ? 2.5 : 1.2}"/>
+      ${br(L - 4, T - 4, 1, 1)}${br(L + w + 4, T - 4, -1, 1)}${br(L - 4, T + h + 4, 1, -1)}${br(L + w + 4, T + h + 4, -1, -1)}
+      <text x="${L + 10}" y="${T + 18}" font-family="JetBrains Mono,monospace" font-size="11" fill="${k.color}" letter-spacing="1.5">${k.label}</text>
+      <text x="${x}" y="${y + 16}" text-anchor="middle" font-size="18" font-weight="700" fill="#e6fff8">${esc(n.name)}</text>
+      ${frozen ? `<text x="${L + w - 10}" y="${T + 18}" text-anchor="end" font-family="JetBrains Mono,monospace" font-size="11" fill="#39c6ff">LOCKED</text>` : ""}
+      ${S.cracks.has(n.id) ? `<path d="M${L + w - 22} ${T + 6} l-10 14 l9 5 l-12 18" stroke="#ff3b5c" stroke-width="3" fill="none"/><text x="${L + w + 10}" y="${T + 14}" font-family="JetBrains Mono,monospace" font-size="12" fill="#ff3b5c">VULN</text>` : ""}
+      ${chips.map((t, i) => `<g><rect x="${x - 72}" y="${T + h + 10 + i * 24}" width="144" height="20" fill="#062a22" stroke="#2ef2c0" stroke-width="1"/><text x="${x}" y="${T + h + 25 + i * 24}" text-anchor="middle" font-size="13" fill="#2ef2c0">${esc(t)}</text></g>`).join("")}
     </g>`;
   }).join("");
-  // 敵
   const per = {};
   S.enemies.forEach(en => {
     const n = node(en.node), [x, y] = P(n), i = (per[n.id] = (per[n.id] || 0) + 1) - 1, e = D.enemies[en.key];
-    const ex = x - 52 + i * 34, ey = y - 62;
-    if (en.hidden) svg += `<g opacity=".55"><circle cx="${ex}" cy="${ey}" r="16" fill="none" stroke="#13302d" stroke-width="2" stroke-dasharray="4 4"/><text x="${ex}" y="${ey + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="#13302d">?</text></g>`;
-    else svg += `<g><ellipse cx="${ex}" cy="${ey + 17}" rx="13" ry="4" fill="#0003"/><circle cx="${ex}" cy="${ey}" r="16" fill="${e.color}"/><circle cx="${ex - 5}" cy="${ey - 4}" r="3" fill="#fff"/><circle cx="${ex + 5}" cy="${ey - 4}" r="3" fill="#fff"/><text x="${ex}" y="${ey + 10}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${esc(e.mark)}</text></g>`;
+    const ex = x - 50 + i * 36, ey = y - 58;
+    if (en.hidden) svg += `<g><polygon points="${ex},${ey - 17} ${ex + 17},${ey} ${ex},${ey + 17} ${ex - 17},${ey}" fill="none" stroke="#ff3b5c" stroke-opacity=".6" stroke-dasharray="3 3"/><text x="${ex}" y="${ey + 6}" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="16" font-weight="700" fill="#ff3b5c" fill-opacity=".7">?</text></g>`;
+    else svg += `<g><polygon points="${ex},${ey - 18} ${ex + 18},${ey} ${ex},${ey + 18} ${ex - 18},${ey}" fill="#1a0509" stroke="${e.color}" stroke-width="2.5"/><rect x="${ex - 8}" y="${ey - 5}" width="5" height="3" fill="#ff3b5c"/><rect x="${ex + 3}" y="${ey - 5}" width="5" height="3" fill="#ff3b5c"/><text x="${ex}" y="${ey + 11}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${esc(e.mark)}</text><text x="${ex}" y="${ey - 24}" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="11" fill="${e.color}">${esc(e.name)}</text></g>`;
   });
   const map = $("map");
   map.innerHTML = svg;

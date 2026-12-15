@@ -17,11 +17,11 @@ window.LL_DATA = {
   // マップ上の場所の種類
   // entrance: 入口 / desk: 社員の机 / shared: 共有フォルダ / vault: 金庫 / exit: 出口
   nodeKinds: {
-    entrance: { color: "#2b8a7e" },
-    desk: { color: "#3f6fb0" },
-    shared: { color: "#7a5bb5" },
-    vault: { color: "#c9861a" },
-    exit: { color: "#b84a3a" }
+    entrance: { color: "#39c6ff", label: "GATEWAY" },
+    desk: { color: "#2ef2c0", label: "ENDPOINT" },
+    shared: { color: "#a78bfa", label: "SHARED" },
+    vault: { color: "#ffd23f", label: "DATA VAULT" },
+    exit: { color: "#ff3b5c", label: "EXIT" }
   },
 
   // 守りのアクション（日常の言葉）
