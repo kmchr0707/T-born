@@ -454,6 +454,20 @@ const paused = () => { const t = curTut(); return S.over || S.userPause || !$("m
 function modal(html) { $("mbox").innerHTML = html; $("modal").hidden = false; const b = $("mbox").querySelector("button"); if (b) b.focus(); }
 function closeModal() { $("modal").hidden = true; }
 
+function upcoming() {
+  const reveal = (S.timers.test || 0) > S.t || on("blackbox");
+  const win = reveal ? 20 : warnSec();
+  S.tags = S.tags || {}; S.tagN = S.tagN || 0;
+  const list = [];
+  S.spawns.forEach((s, k) => {
+    if (S.done.has(k) || s.time - S.t > win) return;
+    if (!S.tags[k]) S.tags[k] = String.fromCharCode(65 + (S.tagN++ % 26));
+    list.push({ s, k, tag: S.tags[k] });
+  });
+  list.sort((a, b) => a.s.time - b.s.time);
+  return { list, reveal, win };
+}
+
 function renderSide() {
   const st = S.st, tw = curTut();
   $("stageName").textContent = st.name;
@@ -461,17 +475,25 @@ function renderSide() {
   $("reqs").innerHTML = S.reqs.map(q => `<div class="req"><small>INCOMING CALL・のこり ${Math.max(0, Math.ceil(q.until - S.t))}秒</small>
     <p>${esc(q.sp.hint)}<br><b>「至急、情報を送ってほしい。今すぐ頼む。」</b></p>
     <div class="row"><button class="warn" data-q="${q.id}" data-v="0">すぐ対応する</button><button class="ok" data-q="${q.id}" data-v="1">別の方法で確かめる</button></div></div>`).join("");
-  const reveal = (S.timers.test || 0) > S.t || on("blackbox");
-  const hs = S.spawns.filter((s, k) => !S.done.has(k) && s.time - S.t <= (reveal ? 20 : warnSec()));
-  let h = hs.map(s => `<li><small>のこり ${Math.max(0, Math.ceil(s.time - S.t))}秒・${esc(node(s.at).name)}${reveal ? "・" + esc(D.enemies[s.enemy].name) : ""}</small>${esc(s.hint)}</li>`).join("");
+  const { list: hs, reveal, win } = upcoming();
+  const MAXH = 4;
+  let h = hs.slice(0, MAXH).map(x => {
+    const left = Math.max(0, x.s.time - S.t), urgent = left <= 3;
+    return `<li data-k="${x.k}" style="position:relative${urgent ? ";border-left-width:6px" : ""}">
+      <small><b style="display:inline-block;min-width:1.6em;text-align:center;background:var(--leak);color:#1a0509;margin-right:6px">${x.tag}</b>${esc(node(x.s.at).name)}・のこり ${Math.ceil(left)}秒${reveal ? "・" + esc(D.enemies[x.s.enemy].name) : ""}</small>${esc(x.s.hint)}
+      <i style="position:absolute;left:0;bottom:0;height:2px;background:var(--leak);width:${Math.max(0, Math.min(100, left / win * 100))}%"></i></li>`;
+  }).join("");
+  if (hs.length > MAXH) h += `<li class="calm">ほかに ${hs.length - MAXH} 件の予兆</li>`;
   if (st.boss) h += `<li><small>BOSS・${esc(D.enemies[st.boss].name)}（残り ${S.bossHp}）</small>${S.globals.has("airule") ? "AIへの出口は決まりで閉じている。" : "社員が便利な社外のAIに資料を貼り付けている。10秒ごとに情報が流れ出す。"}</li>`;
+  const prev = new Set([...$("hints").querySelectorAll("li[data-k]")].map(li => li.dataset.k));
   $("hints").innerHTML = h || `<li class="calm">今のところ目立った動きはない。守りを見直すチャンス。</li>`;
+  $("hints").querySelectorAll("li[data-k]").forEach(li => { if (!prev.has(li.dataset.k)) pop(li, 0); });
   const only = tw && tw.only;
   $("actions").innerHTML = avail().map(a => {
     const act = a.target[0] === "global" ? S.globals.has(a.id) : anyPlaced(a.id);
     const dis = S.over || (tw && (tw.wait === "next" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
-    const cost = `予算${a.cost}` + (a.upkeep ? `・業務-${a.upkeep}/10秒` : a.once ? `・業務-${a.once}` : "");
-    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc)}">${esc(a.name)}<small>${cost}</small></button>`;
+    const cost = `予算${a.cost}` + (a.upkeep ? `・業務-${a.upkeep}ずつ` : a.once ? `・業務-${a.once}` : "");
+    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}">${esc(a.name)}<small>${cost}</small></button>`;
   }).join("");
   const srcs = Object.keys(ULT_OF);
   const ready = srcs.filter(s => (S.skill[s] || 0) >= R.skillToAwaken);
@@ -533,8 +555,13 @@ function drawMap() {
   S.mapDirty = false;
 }
 function drawFoes() {
-  const st = S.st, per = {};
-  $("foes").innerHTML = S.enemies.map(en => {
+  const st = S.st, per = {}, at = {};
+  const badges = upcoming().list.map(x => {
+    const n = node(x.s.at), [nx, ny] = P(n), j = (at[n.id] = (at[n.id] || 0) + 1) - 1;
+    const left = Math.max(0, Math.ceil(x.s.time - S.t)), bx = nx + 64 - j * 46, by = ny - 50;
+    return `<g><rect x="${bx - 20}" y="${by - 13}" width="42" height="24" fill="#1a0509" stroke="#ff3b5c" stroke-width="${left <= 3 ? 2.5 : 1.2}"/><text x="${bx + 1}" y="${by + 5}" text-anchor="middle" font-family="${MONO}" font-size="14" font-weight="700" fill="#ff3b5c">${x.tag} ${left}</text></g>`;
+  }).join("");
+  $("foes").innerHTML = badges + S.enemies.map(en => {
     const a = node(st.path[en.i]), b = node(st.path[Math.min(en.i + 1, st.path.length - 1)]);
     const [x1, y1] = P(a), [x2, y2] = P(b), e = D.enemies[en.key];
     const k = where(en), i = (per[k] = (per[k] || 0) + 1) - 1;

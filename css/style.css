@@ -157,3 +157,43 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
 body:has(#guide[open]) #mbox{display:none}
 #map .affected rect:first-of-type{stroke-opacity:1}
+
+/* ===== 遊びの動線：スクロールしなくてもゲージ・予兆・守りが見える配置 ===== */
+.hud{position:sticky;top:0;z-index:4}
+/* パソコン：画面の高さにぴったり収め、ページはスクロールさせない */
+@media(min-width:901px){
+  .game:not([hidden]){display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+  .game .play{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+  .game .board{align-self:stretch;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .game #map{flex:1 1 0;min-height:0;height:100%}
+  .game .feed,.game .mapnote,.game #routeNotice{flex:none}
+  .game .side{min-height:0;overflow:hidden}
+  .game .side>.card{flex:none}
+  .game .side>.card.alerts{flex:1 1 auto;min-height:200px;overflow:auto}
+  .game #ultCard{max-height:22%;overflow:auto;flex-shrink:1;min-height:0}
+  .game .side .guide-head{margin-bottom:6px}
+  .game .side .guide-head button{min-height:0;padding:3px 10px;font-size:13px}
+  .game .play{grid-template-columns:minmax(0,1fr) 380px}
+  .game .side{gap:10px}
+  .game .side>.card{padding:10px 12px}
+  .game #actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .game #actions button{padding:5px 7px;font-size:13px}
+  .game #actions button small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .game #ults{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .game #ults button{font-size:13px;padding:6px 8px}
+  .game #ults button small{font-size:11px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .game #ults p{grid-column:1/-1;margin:2px 0}
+}
+/* スマホ・狭い画面：守りのボタンを画面の下に固定し、横にスクロールして選ぶ */
+@media(max-width:900px){
+  .game{--abar:146px}
+  .game #actions button{padding:5px 8px;font-size:13px}
+  .game #actions button small{white-space:nowrap}
+  .game .play{padding-bottom:calc(var(--abar) + 12px)}
+  .game .side>.card:has(#actions){position:fixed;left:0;right:0;bottom:0;z-index:4;padding:8px max(10px,2vw);border-width:1px 0 0;background:#060c10f2}
+  .game .side>.card:has(#actions) h2{display:none}
+  .game #actions{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-template-columns:none;grid-auto-columns:minmax(132px,1fr);overflow-x:auto}
+  .tut{bottom:var(--abar,0)}
+  .game #reqs:not(:empty){position:fixed;left:8px;right:8px;bottom:calc(var(--abar) + 8px);z-index:5}
+  .game .hud{gap:4px 14px;padding:6px 12px}
+}
