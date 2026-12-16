@@ -221,11 +221,12 @@ window.LL_DATA = {
   // unlock: このステージから使えるようになる守り（前のステージの分はそのまま使える）
   // ults: このステージから覚醒できるようになる必殺技（ultimates のキー。前のステージの分もそのまま使える）
   // briefing: ステージの前の説明に添える一言
+  // guide: true のステージだけ、画面上部のガイドが「使う守りと場所」まで教える（序盤だけ）
   // spawns: time: 何秒後に来るか / enemy / at: 入口 / hint: 予兆
   // town: 「その後の町」の文章（守り切れた / 少し漏れた / たくさん漏れた）
   stages: [
     {
-      id: "tutorial", level: 1, name: "見習い初日：町のパン屋さん", place: "町のパン屋さん", time: 25, tutorial: true,
+      id: "tutorial", level: 1, guide: true, name: "見習い初日：町のパン屋さん", place: "町のパン屋さん", time: 25, tutorial: true,
       intro: "ミナトハラの町で一番古いパン屋さん。予約のお客さん名簿を守ろう。",
       unlock: ["door", "watch"], ults: [],
       nodes: [
@@ -247,7 +248,7 @@ window.LL_DATA = {
       }
     },
     {
-      id: "shop", level: 1, name: "ステージ1：町のネットショップ", place: "町のネットショップ", time: 75,
+      id: "shop", level: 1, guide: true, name: "ステージ1：町のネットショップ", place: "町のネットショップ", time: 75,
       intro: "町の特産品を売るネットショップ。会員の名前、住所、パスワードが狙われている。",
       unlock: ["mfa", "train"], ults: ["firewall", "mfa"],
       briefing: "だましのメールは扉では止まらない。人の側の守り「練習する」がカギになる。",
@@ -274,7 +275,7 @@ window.LL_DATA = {
       }
     },
     {
-      id: "school", level: 2, name: "ステージ2：ミナトハラ小学校", place: "ミナトハラ小学校", time: 75,
+      id: "school", level: 2, guide: true, name: "ステージ2：ミナトハラ小学校", place: "ミナトハラ小学校", time: 75,
       intro: "子どもたちの名簿や写真を扱う小学校。先生たちは忙しく、設定や持ち物の確認が後回しになりがち。",
       unlock: ["patrol", "carry", "encrypt"], ults: ["sweep", "encrypt"],
       briefing: "この学校の敵は外から攻めてこない。設定のミスやうっかりから情報がこぼれる。",
