@@ -40,6 +40,7 @@
 
   <main class="play">
     <section class="board" id="board">
+      <div id="lessonCue" role="status" hidden><b></b><span></span></div>
       <div id="signal">
         <div id="portrait" aria-hidden="true"></div>
         <div><b id="phase">警戒中</b><div id="advice"></div></div>
@@ -456,6 +457,127 @@
       node.classList.toggle('destination',!!a && !a.target.includes('global') && node.dataset.id === place);
     }
   }
+  // 説明中の注目先。元の台本・選択状態・配置先を読むだけで進行には介入しない。
+  const tut = byId('tut');
+  const cue = byId('lessonCue');
+  const board = byId('board');
+  const strip = byId('actions');
+  const nodeFor = id => map.querySelector('.node[data-id="' + id + '"]');
+  let previousStep, previousTarget;
+  function focusLesson() {
+    const s = window.LL_DEBUG.S;
+    const script = s?.script || data.tutorial;
+    const step = s && !s.over && !tut.hidden && !byId('game').hidden ? script[s.tut] : null;
+    const game = byId('game');
+    if (!step && !previousStep) return;
+    const before = previousStep;
+    previousStep = step;
+    let target, places = [], label = '', mode = '注目', hint = false;
+    const prev = step && script[s.tut - 1];
+    const location = t => t.at || ({'place:door':'web','place:watch':'desk'})[t.wait];
+    const name = id => s.st.nodes.find(n => n.id === id)?.name;
+    if (step?.focus === 'hud') {
+      const info = step.text.includes('情報ゲージ');
+      const work = step.text.includes('業務ゲージ');
+      target = info ? byId('gInfo') : work ? byId('gWork') : byId('budget').parentElement;
+      label = info ? '情報ゲージ' : work ? '業務ゲージ' : '予算';
+    } else if (step?.focus === 'board') {
+      const entry = step.text.includes('入口');
+      places = entry ? s.st.nodes.filter(n => n.kind === 'entrance').map(n => n.id) : s.st.path;
+      label = entry ? '左側の入口　' + places.map(name).join('・') : places.map(name).join(' → ');
+    } else if (step?.wait.startsWith('place:')) {
+      const id = step.wait.slice(6);
+      const action = data.actions.find(a => a.id === id);
+      const at = location(step);
+      if (at && s.sel === id) {
+        places = [at];
+        mode = '② 配置';
+        label = 'マップの「' + name(at) + '」を押す';
+      } else {
+        target = strip.querySelector('[data-a="' + id + '"]');
+        mode = at ? '① 選択' : '操作';
+        label = '「' + action.name + '」を押す';
+        hint = !!byId('hints').querySelector('[data-k]');
+      }
+    } else if (step?.wait === 'block') {
+      mode = '観察';
+      if (step.setup === 'verify') {
+        target = byId('reqs').querySelector('[data-v="1"]');
+        if (target) { mode = '操作'; label = '「別の方法で確かめる」を押す'; }
+        else { label = '着信を待つ'; places = ['phone']; }
+      } else {
+        const drill = data.drills[prev?.setup];
+        const at = prev?.setup === 'split' ? 'shared' : prev && location(prev) || drill?.at || (drill?.boss && 'ai');
+        if (at && name(at)) places = [at];
+        label = (places.length ? name(at) + 'で' : '') + '防御の結果を見よう';
+      }
+    } else if (step?.wait === 'next' && prev?.setup === 'test') {
+      target = byId('hints');
+      label = '予兆に出た敵の名前と場所';
+    } else if (step?.wait === 'next' && prev?.wait === 'block') {
+      target = byId('feed').querySelector('.block');
+      if (target) label = '防御成功の記録';
+    }
+
+    const active = !!label;
+    game.classList.toggle('explaining',active);
+    game.classList.toggle('aiming',!!places.length);
+    game.classList.toggle('reading-hud',step?.focus === 'hud');
+    game.classList.toggle('answering',!!target?.matches('[data-v]'));
+    byId('hints').classList.toggle('lesson-hint',hint);
+    cue.hidden = !active;
+    if (active) {
+      if (cue.firstElementChild.textContent !== mode) cue.firstElementChild.textContent = mode;
+      if (cue.lastElementChild.textContent !== label) cue.lastElementChild.textContent = label;
+    }
+    const chosen = places.map(nodeFor).filter(Boolean);
+    if (target) chosen.push(target);
+    for (const el of game.querySelectorAll('.lesson-target')) {
+      if (!chosen.includes(el)) el.classList.remove('lesson-target');
+    }
+    chosen.forEach(el => el.classList.add('lesson-target'));
+    // マップ再描画時にも経路の順番を示す。
+    const sequence = places === s?.st.path;
+    for (const node of map.querySelectorAll('.node')) {
+      const old = node.querySelector('.lesson-number');
+      if (!sequence || !chosen.includes(node)) { old?.remove(); continue; }
+      if (old) continue;
+      const rect = node.querySelector('rect');
+      const x = rect.x.baseVal.value + rect.width.baseVal.value / 2;
+      const y = rect.y.baseVal.value - 32;
+      const badge = document.createElementNS(map.namespaceURI, 'g');
+      badge.setAttribute('class','lesson-number');
+      badge.setAttribute('aria-hidden','true');
+      badge.setAttribute('transform','translate('+x+' '+y+')');
+      badge.innerHTML = '<circle r="23" fill="#ffd23f"/><text y="9" text-anchor="middle" fill="#071116" font-size="27" font-weight="800">' + (chosen.indexOf(node)+1) + '</text>';
+      node.append(badge);
+    }
+    const key = target?.dataset.a || places.join(',') || mode;
+    if (before !== step || previousTarget !== key) {
+      if (target?.matches('[data-v]')) byId('reqs').closest('.alerts').scrollTop = 0;
+      previousTarget = key;
+      if (before !== step) tut.querySelector('.tutbox').scrollTop = 0;
+      if (target?.parentElement === strip) {
+        const bounds = strip.getBoundingClientRect(), box = target.getBoundingClientRect();
+        if (box.left < bounds.left || box.right > bounds.right)
+          strip.scrollLeft += box.left - bounds.left - (bounds.width - box.width)/2;
+        const side = strip.closest('.side');
+        if (side.scrollHeight > side.clientHeight && getComputedStyle(side).overflowY === 'auto') {
+          side.scrollTop += box.top - side.getBoundingClientRect().top - side.clientHeight/2;
+        }
+      }
+      if (places.length && matchMedia('(max-width:900px)').matches) {
+        const top = board.getBoundingClientRect().top - byId('hud').getBoundingClientRect().bottom;
+        if (Math.abs(top) > 8) window.scrollBy(0,top);
+      }
+    }
+  }
+  const lessonObserver = new MutationObserver(focusLesson);
+  lessonObserver.observe(tut,{attributes:true,attributeFilter:['hidden']});
+  lessonObserver.observe(byId('game'),{attributes:true,attributeFilter:['hidden']});
+  lessonObserver.observe(strip,{childList:true});
+  lessonObserver.observe(map,{childList:true});
+
   new MutationObserver(() => {
     const s = window.LL_DEBUG.S;
     if (!s || byId('game').hidden) return;
