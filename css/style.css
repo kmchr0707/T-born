@@ -281,6 +281,32 @@ body:has(#guide[open]) #mbox{display:none}
   #impacts .repel .sprite{display:none}
 }
 
+/* ===== 文字の組み方：行間と改行位置をそろえる ===== */
+/* 日本語を文節で折り返し（auto-phrase）、1文字だけの行を減らす（text-wrap: pretty） */
+.mbox p,.mbox li,.mbox dd,.mbox small,.tutbox p,.hints li,.feed li,#advice,#profile p,#guide dd,.mapnote,.req p,.lead{word-break:auto-phrase;text-wrap:pretty;line-break:strict}
+.mbox{line-height:1.7}
+.mbox h3{margin:0 0 12px;line-height:1.35;word-break:auto-phrase;text-wrap:balance}
+.mbox h4{margin:0 0 8px}
+.mbox p{margin:0 0 10px}
+.mbox ul{margin:0 0 12px}
+.mbox li{margin:0 0 6px;font-size:15px;line-height:1.65}
+.mbox small{display:inline-block;line-height:1.5}
+
+.mbox p.term{margin-left:0}
+.mbox .town{line-height:1.7}
+/* 「このパターンなら、この守り」：左に見分け方、右に守り */
+.mbox ul.pairs{list-style:none;padding:0;margin:0 0 14px;border-top:1px solid var(--line)}
+.mbox ul.pairs li{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;margin:0;padding:8px 2px;border-bottom:1px solid var(--line)}
+.mbox ul.pairs li b{color:var(--gold);white-space:nowrap;font-size:14px}
+.mbox ul.pairs li b::before{content:"→ ";color:var(--mute)}
+.mbox .notes{margin:0 0 4px;padding-left:1.2em;color:var(--ink)}
+.mbox .notes li{font-size:14px;margin:0 0 4px}
+.tutbox p{line-height:1.7}
+.hints li{line-height:1.55}
+/* 守りのボタン：長押しで引っぱれるように、文字の選択や長押しメニューを出さない */
+.actions button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;word-break:auto-phrase;text-wrap:balance}
+#map .node.drop rect{stroke:#ffd23f;stroke-width:4;stroke-opacity:1;fill:#2a2105}
+
 /* 説明中は黄色の枠で今見る場所を示す。操作は元のボタンとマップで行う。 */
 #lessonCue{
   flex:none;display:flex;align-items:center;gap:12px;min-height:60px;
