@@ -281,6 +281,27 @@ body:has(#guide[open]) #mbox{display:none}
   #impacts .repel .sprite{display:none}
 }
 
+/* ===== クリア時のスコアとランク ===== */
+.rankbox { display: flex; align-items: center; gap: 16px; margin: 10px 0 6px; padding: 10px 14px; border: 1px solid var(--line, #2a4a4a); border-radius: 6px; background: rgba(0,0,0,.25); }
+.rankbox .rank { font-size: 56px; line-height: 1; font-family: inherit; min-width: 1.1em; text-align: center; animation: rankIn .7s cubic-bezier(.2,1.6,.4,1) both; }
+.rankbox > div { display: flex; flex-direction: column; gap: 2px; }
+.rankbox .rname { font-weight: bold; font-size: 1.1em; }
+.rankbox .rscore b { font-size: 1.3em; }
+.rankbox .rbest { color: #ffd35a; animation: rankBlink 1s ease-in-out 3; }
+.rankbox .rprev { opacity: .7; font-size: .9em; }
+.rank-S .rank { color: #ffd35a; text-shadow: 0 0 12px #ffd35a, 0 0 28px rgba(255,211,90,.5); }
+.rank-A .rank { color: #5fe0c0; text-shadow: 0 0 10px rgba(95,224,192,.7); }
+.rank-B .rank { color: #8fb8ff; text-shadow: 0 0 8px rgba(143,184,255,.6); }
+.rank-C .rank { color: #c9c9c9; }
+.rank-S { border-color: #ffd35a; box-shadow: 0 0 18px rgba(255,211,90,.25) inset; }
+.rtext { margin-top: 4px; }
+@keyframes rankIn { 0% { transform: scale(3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes rankBlink { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .rankbox .rank, .rankbox .rbest { animation: none; } }
+.rparts { list-style: none; padding: 0; margin: 6px 0; display: grid; grid-template-columns: auto auto; gap: 4px 18px; justify-content: start; }
+.rparts li { display: contents; }
+.rparts span { text-align: right; font-variant-numeric: tabular-nums; }
+
 /* ===== 文字の組み方：行間と改行位置をそろえる ===== */
 /* 日本語を文節で折り返し（auto-phrase）、1文字だけの行を減らす（text-wrap: pretty） */
 .mbox p,.mbox li,.mbox dd,.mbox small,.tutbox p,.hints li,.feed li,#advice,#profile p,#guide dd,.mapnote,.req p,.lead{word-break:auto-phrase;text-wrap:pretty;line-break:strict}
