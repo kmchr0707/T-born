@@ -131,8 +131,11 @@ function buildDrill(idx, keys) {
     steps.push({ wait: "next", text: (d.noBlock ? "" : "止めた！") + d.after });
   });
   steps.push({ wait: "pages", pages: [`<h4>練習のまとめ</h4><h3>このパターンなら、この守り</h3>
-    <ul>${keys.map(k => `<li>${esc(D.drills[k].sign)} → <b class="term">${esc(drillName(k))}</b></li>`).join("")}</ul>
-    <p>本番では、敵がいくつも重なってやって来る。予兆を見て、どのパターンかを見分けよう。</p><p>守りは一度敵を止めると外れる。同じ場面がまた来たら、置き直そう。</p><p>本番では、置いている守りに10秒ごとの維持費がかかる。予兆を見てから置き、敵が過ぎたら外して予算を残そう。</p>`],
+    <ul class="pairs">${keys.map(k => `<li><span>${esc(D.drills[k].sign)}</span><b>${esc(drillName(k))}</b></li>`).join("")}</ul>
+    <p><b>本番で覚えておくこと</b></p>
+    <ul class="notes"><li>敵はいくつも重なって来る。予兆から、どのパターンかを見分けよう。</li>
+    <li>守りは一度敵を止めると外れる。また来たら置き直そう。</li>
+    <li>置いている守りには、10秒ごとに維持費がかかる。敵が過ぎたら外して、予算を残そう。</li></ul>`],
     lastRow: `<button class="ok" id="dGo">本番を始める</button>`, end: true });
   return steps;
 }
@@ -288,7 +291,7 @@ function stageBriefing(idx) {
   }
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
   const nu = (st.ults || []).filter(u => D.ultimates[u]);
-  if (nu.length) pages[0] += `<p><b style="color:var(--gold)">新しく覚醒できる必殺技：</b>${nu.map(u => { const s = ultSrc(u); return `${esc(D.ultimates[u].name)}（「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止めると覚醒）`; }).join("、")}</p>`;
+  if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(D.ultimates[u].name)}</b></li>`; }).join("")}</ul>`;
   brief = { pages, i: 0 };
   showBrief();
 }
@@ -298,7 +301,7 @@ function introCheck() {
   if (S.st.tutorial || brief || !$("modal").hidden) return;
   if (upcoming().pending.length >= 3) teach("crowd", "test", "予兆が重なったときの守り");
   if (S.work < 40) tip("lowWork");
-  if (S.queue.length && !document.querySelector("[data-banner]")) { brief = { pages: S.queue.shift(), i: 0 }; showBrief(); return; }
+  if (S.queue.length && !document.querySelector("[data-banner]")) { brief = { pages: S.queue.shift(), i: 0, goLabel: "続ける" }; showBrief(); return; }
   const seen = seenBefore(S.idx);
   for (const x of upcoming().pending) {
     const key = x.s.enemy;
@@ -316,7 +319,7 @@ function introCheck() {
     newCounters(S.st, key).filter(id => !S.explained.has(id)).forEach(id => {
       pages.push(actPage(ACT[id], `${D.enemies[key].name}に効く、新しい守り`)); S.explained.add(id);
     });
-    if (pages.length) { brief = { pages, i: 0 }; showBrief(); return; }
+    if (pages.length) { brief = { pages, i: 0, goLabel: "続ける" }; showBrief(); return; }
   }
 }
 
@@ -919,7 +922,7 @@ function renderSide() {
   $("hints").innerHTML = h || `<li class="calm">今のところ目立った動きはない。守りを見直すチャンス。</li>`;
   $("hints").querySelectorAll("li[data-k]").forEach(li => { if (!prev.has(li.dataset.k + li.dataset.state)) pop(li, 0); });
   const only = tw && tw.only;
-  $("actions").innerHTML = avail().map(a => {
+  if (!drag) $("actions").innerHTML = avail().map(a => {
     const act = a.target[0] === "global" ? S.globals.has(a.id) : anyPlaced(a.id);
     const cl = Math.ceil(coolLeft(a.id)), act0 = a.target[0] === "global" && S.globals.has(a.id);
     const dis = (cl > 0 && !act0) || S.over || (tw && (tw.wait === "next" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
@@ -1045,7 +1048,63 @@ function drawFoes() {
 
 $("map").addEventListener("click", ev => { const g = ev.target.closest(".node"); if (g) clickNode(g.dataset.id); });
 $("map").addEventListener("keydown", ev => { const g = ev.target.closest(".node"); if (g && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); clickNode(g.dataset.id); } });
-$("actions").addEventListener("click", ev => { const b = ev.target.closest("button[data-a]"); if (b && !b.disabled) clickAction(b.dataset.a); });
+$("actions").addEventListener("click", ev => { if (dragDone) { dragDone = false; return; } const b = ev.target.closest("button[data-a]"); if (b && !b.disabled) clickAction(b.dataset.a); });
+
+// 守りのボタンを押したまま、マップの場所まで引っぱって置く（マウスはそのまま、タッチは少し長押ししてから）
+let drag = null, dragDone = false;
+const HOLD_MS = 220, MOVE_PX = 8;
+function dropNodeAt(x, y) { const el = document.elementFromPoint(x, y); const g = el && el.closest("#map .node"); return g ? g.dataset.id : null; }
+function dragHover(id) {
+  document.querySelectorAll("#map .node.drop").forEach(g => g.classList.remove("drop"));
+  if (id) { const g = document.querySelector(`#map .node[data-id="${CSS.escape(id)}"]`); if (g) g.classList.add("drop"); }
+}
+function dragStart() {
+  const a = ACT[drag.id];
+  drag.on = true;
+  if (S.sel !== drag.id) { S.sel = drag.id; S.mapNote = `「${a.name}」を置く場所まで引っぱって、指をはなそう。`; S.mapDirty = S.dirty = true; drawMap(); }
+  const g = document.createElement("div");
+  g.className = "dragghost"; g.textContent = a.name;
+  g.style.cssText = "position:fixed;z-index:50;pointer-events:none;padding:6px 12px;background:#ffd23f;color:#1a1000;font-weight:700;border-radius:4px;box-shadow:0 4px 18px #0008;transform:translate(-50%,-140%);white-space:nowrap";
+  document.body.appendChild(g); drag.ghost = g; dragMove(drag.x, drag.y);
+}
+function dragMove(x, y) {
+  drag.x = x; drag.y = y;
+  if (!drag.on) return;
+  drag.ghost.style.left = x + "px"; drag.ghost.style.top = y + "px";
+  dragHover(dropNodeAt(x, y));
+}
+function dragEnd(x, y, cancel) {
+  const d = drag; drag = null; clearTimeout(d.tm);
+  if (!d.on) return;
+  dragDone = true; setTimeout(() => (dragDone = false), 400);
+  d.ghost.remove(); dragHover(null);
+  const id = !cancel && S && !S.over ? dropNodeAt(x, y) : null;
+  if (id) clickNode(id); else if (S) { S.mapNote = "置く場所の上で指をはなすと置ける。もう一度ボタンを押すとやめられる。"; S.dirty = true; }
+  S && (S.dirty = true);
+}
+$("actions").addEventListener("pointerdown", ev => {
+  dragDone = false;
+  const b = ev.target.closest("button[data-a]");
+  if (!b || b.disabled || !S || S.over || ev.button > 0) return;
+  const a = ACT[b.dataset.a];
+  if (!a || a.target[0] === "global") return; // 全体の守りは押すだけ
+  drag = { id: a.id, x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY, touch: ev.pointerType !== "mouse", on: false, held: ev.pointerType === "mouse" };
+  if (drag.touch) drag.tm = setTimeout(() => { if (drag) { drag.held = true; dragStart(); if (navigator.vibrate) navigator.vibrate(15); } }, HOLD_MS);
+});
+window.addEventListener("pointermove", ev => {
+  if (!drag) return;
+  const far = Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > MOVE_PX;
+  if (!drag.on && far) {
+    if (!drag.held) { clearTimeout(drag.tm); drag = null; S && (S.dirty = true); return; } // 長押しの前に動いた：ボタンの列のスクロール
+    dragStart();
+  }
+  dragMove(ev.clientX, ev.clientY);
+});
+window.addEventListener("pointerup", ev => { if (drag) dragEnd(ev.clientX, ev.clientY, false); });
+window.addEventListener("pointercancel", ev => { if (drag) dragEnd(ev.clientX, ev.clientY, true); });
+// 長押しで引っぱっている間は、画面のスクロールを止める
+$("actions").addEventListener("touchmove", ev => { if (drag && (drag.on || drag.held)) ev.preventDefault(); }, { passive: false });
+$("actions").addEventListener("contextmenu", ev => { if (drag) ev.preventDefault(); });
 $("ults").addEventListener("click", ev => { const b = ev.target.closest("button[data-u]"); if (b && !S.over && !curTut()) useUlt(b.dataset.u); });
 $("reqs").addEventListener("click", ev => { const b = ev.target.closest("button[data-q]"); if (b) answer(+b.dataset.q, b.dataset.v === "1"); });
 $("pause").onclick = pauseMenu;
