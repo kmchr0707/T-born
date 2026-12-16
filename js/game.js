@@ -71,7 +71,7 @@ function newStage(idx) {
     cracks: new Set(), enemies: [], frozen: new Set(), active: {}, skill: {},
     log: [], leaked: 0, done: new Set(), reqs: [], over: false, sel: null,
     bossHp: st.boss ? D.enemies[st.boss].hp : 0, aiAcc: 0, aiBlocked: false,
-    avail: unlockedUpTo(idx), results: {}, readyAt: {}, introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
+    avail: unlockedUpTo(idx), fx: [], fxNode: null, results: {}, readyAt: {}, introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
   };
   st.nodes.forEach(n => (S.placed[n.id] = []));
   if (st.crackEvery) addCracks();
@@ -212,7 +212,7 @@ function introCheck() {
   if (S.st.tutorial || brief || !$("modal").hidden) return;
   if (upcoming().pending.length >= 3) teach("crowd", "test", "予兆が重なったときの守り");
   if (S.work < 40) tip("lowWork");
-  if (S.queue.length) { brief = { pages: S.queue.shift(), i: 0 }; showBrief(); return; }
+  if (S.queue.length && !document.querySelector("[data-banner]")) { brief = { pages: S.queue.shift(), i: 0 }; showBrief(); return; }
   const seen = seenBefore(S.idx);
   for (const x of upcoming().pending) {
     const key = x.s.enemy;
@@ -270,7 +270,27 @@ function addCracks() {
   S.mapDirty = true;
 }
 
+// ダメージエフェクト：攻撃された場所（S.fxNode）にポリゴンの破片を飛ばす
+function hit(nodeId, type) {
+  if (!S || !nodeId || !node(nodeId)) return;
+  S.fx.push({ id: ++uid, n: nodeId, type, t: S.t, real: performance.now() });
+}
+const atNode = (nodeId, fn) => { const prev = S.fxNode; S.fxNode = nodeId; try { return fn(); } finally { S.fxNode = prev; } };
+
+function ultBanner(u) {
+  const b = $("board"); if (!b) return;
+  const el = document.createElement("div");
+  el.setAttribute("role", "status"); el.dataset.banner = "1";
+  el.style.cssText = "position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:3;pointer-events:none;text-align:center;padding:14px 34px;background:linear-gradient(90deg,#ffd23f00,#ffd23fee 20%,#ff9f1cee 80%,#ff9f1c00);color:#1a1000;font-weight:800;white-space:nowrap";
+  el.innerHTML = `<div style="font:700 13px var(--mono);letter-spacing:3px">ULTIMATE READY</div><div style="font-size:26px">必殺技「${esc(D.ultimates[u].name)}」解放！</div><div style="font-size:13px">右の［必殺技］から使える</div>`;
+  b.appendChild(el);
+  const kf = reduceMotion() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0, transform: "translate(-50%,-50%) scaleX(.2)" }, { opacity: 1, transform: "translate(-50%,-50%) scaleX(1)", offset: .15 }, { opacity: 1, transform: "translate(-50%,-50%) scale(1.04)", offset: .8 }, { opacity: 0, transform: "translate(-50%,-50%) scale(1.1)" }];
+  const anim = el.animate ? el.animate(kf, { duration: 2200, easing: "ease-out" }) : null;
+  if (anim) anim.onfinish = () => el.remove(); else setTimeout(() => el.remove(), 2200);
+}
+
 function blocked(enemyKey, how, viaAction, quiet, en) {
+  if (S.fxNode) hit(S.fxNode, "guard");
   const e = D.enemies[enemyKey];
   const GEN = { watch: `見張りが、潜んでいた${e.name}を見つけて追い出した。`, soc: "監視センターが、ネットワーク中の敵を見つけて追い出した。",
     encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
@@ -281,13 +301,14 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   const a = viaAction || how;
   if (ULT_OF[a]) {
     S.skill[a] = (S.skill[a] || 0) + 1;
-    if (S.skill[a] === R.skillToAwaken) tip("awaken");
+    if (S.skill[a] === R.skillToAwaken) { tip("awaken"); ultBanner(ULT_OF[a]); }
     if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? ACT[a].name : "確かめる"}」が必殺技「${D.ultimates[ULT_OF[a]].name}」に覚醒した。`);
   }
   const tw = curTut();
   if (tw && tw.wait === "block") { S.tut++; showTut(); }
 }
 function leak(amount, enemyKey, extra) {
+  hit(S.fxNode || S.st.path[S.st.path.length - 1], "leak");
   const e = D.enemies[enemyKey];
   const n = Math.round(amount);
   S.info = Math.max(0, S.info - n);
@@ -309,7 +330,8 @@ function entryCheck(sp, kind) {
   return null;
 }
 
-function spawn(sp) {
+function spawn(sp) { atNode(sp.at, () => { hit(sp.at, "atk"); spawnAt(sp); }); }
+function spawnAt(sp) {
   const key = sp.enemy, e = D.enemies[key], first = S.st.path[0];
   meet(key);
   const mk = hidden => { S.enemies.push({ uid: ++uid, key, i: 0, p: 0, hidden }); S.mapDirty = true; return uid; };
@@ -373,15 +395,15 @@ function tick(dt) {
   });
   S.enemies = S.enemies.filter(en => {
     const n = where(en);
-    if (!en.ransom && has(n, "watch")) { blocked(en.key, "watch", undefined, false, en.uid); S.mapDirty = true; return false; }
+    if (!en.ransom && has(n, "watch")) { atNode(n, () => blocked(en.key, "watch", undefined, false, en.uid)); S.mapDirty = true; return false; }
     return true;
   });
   S.enemies = S.enemies.filter(en => {
     if (en.i < end) return true;
-    const n = node(st.path[end]), r = vaultRate();
+    const n = node(st.path[end]), r = vaultRate(); S.fxNode = n.id;
     if (r === 0) blocked(en.key, "encrypt", "encrypt");
     else { if (r < 1) blocked(en.key, "encrypt", "encrypt", true); leak(D.damage.vault * r, en.key, `金庫の「${n.name}」を持ち出した。` + (r < 1 ? "中身は隠されていたので被害は小さかった。" : "")); }
-    S.mapDirty = true; return false;
+    S.fxNode = null; S.mapDirty = true; return false;
   });
   if (S.frozen.size) {
     if (S.globals.has("backup")) {
@@ -391,7 +413,7 @@ function tick(dt) {
   }
   if (st.boss) {
     if (S.globals.has("airule")) { if (!S.aiBlocked) { S.aiBlocked = true; blocked(st.boss, "airule"); } }
-    else { S.aiAcc += dt; if (S.aiAcc >= 10) { S.aiAcc -= 10; leak(D.damage.aiDrip, st.boss, "社員が便利な社外のAIに会議資料を貼り付け、町の情報が流れ出した。"); } }
+    else { S.aiAcc += dt; if (S.aiAcc >= 10) { S.aiAcc -= 10; S.fxNode = (st.nodes.find(n => n.id === "ai") || {}).id; leak(D.damage.aiDrip, st.boss, "社員が便利な社外のAIに会議資料を貼り付け、町の情報が流れ出した。"); S.fxNode = null; } }
   }
   let up = 0;
   Object.values(S.placed).forEach(l => l.forEach(a => { if (!(a === "door" && on("firewall"))) up += ACT[a].upkeep || 0; }));
@@ -410,6 +432,10 @@ function tick(dt) {
 function answer(id, verify, timeout) {
   const q = S.reqs.find(r => r.id === id);
   if (!q) return;
+  return atNode(q.sp.at, () => answerAt(q, verify, timeout));
+}
+function answerAt(q, verify, timeout) {
+  const id = q.id;
   S.reqs = S.reqs.filter(r => r.id !== id);
   const boss = !!S.st.boss;
   if (verify) {
@@ -556,7 +582,7 @@ function useUlt(src) {
   S.skill[src] = 0; book.add(u); store.set("book", [...book]);
   if (U.sec) S.active[u] = S.t + U.sec;
   if (u === "zeroday" || u === "blackbox") S.cracks.clear();
-  if (u === "soc") { S.enemies.filter(en => !en.ransom).forEach(en => blocked(en.key, "soc", "soc", false, en.uid)); S.enemies = S.enemies.filter(en => en.ransom); }
+  if (u === "soc") { S.enemies.filter(en => !en.ransom).forEach(en => atNode(where(en), () => blocked(en.key, "soc", "soc", false, en.uid))); S.enemies = S.enemies.filter(en => en.ransom); }
   if (u === "restore") { S.enemies.filter(en => en.ransom).forEach(en => blocked(en.key, "backup", "restore")); S.enemies = S.enemies.filter(en => !en.ransom); S.frozen.clear(); }
   if (u === "deepfake") S.reqs.slice().forEach(q => answer(q.id, true));
   addLog("info", `必殺技「${U.name}」発動！${U.desc}`, U.name);
@@ -670,17 +696,28 @@ function renderSide() {
     const act = a.target[0] === "global" ? S.globals.has(a.id) : anyPlaced(a.id);
     const dis = S.over || (tw && (tw.wait === "next" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
     const cost = `予算${a.cost}` + (a.upkeep ? `・業務-${a.upkeep}ずつ` : a.once ? `・業務-${a.once}` : "");
-    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}">${esc(a.name)}<small>${cost}</small></button>`;
+    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}">${esc(a.name)}${(S.skill[a.id] || 0) >= R.skillToAwaken ? ` <b style="color:var(--gold)">★</b>` : ""}<small>${cost}</small></button>`;
   }).join("");
   const srcs = Object.keys(ULT_OF);
   const ready = srcs.filter(s => (S.skill[s] || 0) >= R.skillToAwaken);
   const prog = srcs.filter(s => (S.skill[s] || 0) > 0 && (S.skill[s] || 0) < R.skillToAwaken);
-  let u = ready.map(s => `<button data-u="${s}">${esc(D.ultimates[ULT_OF[s]].name)}<br><small>${esc(D.ultimates[ULT_OF[s]].desc)}</small></button>`).join("")
-    + prog.map(s => `<p class="meter">${esc(ACT[s] ? ACT[s].name : "確かめる")}：理解ゲージ ${S.skill[s]} / ${R.skillToAwaken}</p>`).join("");
+  let u = ready.map(s => `<button data-u="${s}"><span style="font-size:11px;letter-spacing:1px">▶ READY・タップで発動</span><br>${esc(D.ultimates[ULT_OF[s]].name)}<br><small>${esc(D.ultimates[ULT_OF[s]].desc)}</small></button>`).join("")
+    + prog.map(s => `<p class="meter">${esc(ACT[s] ? ACT[s].name : "確かめる")} → ${esc(D.ultimates[ULT_OF[s]].name)}：理解ゲージ <span style="display:inline-block;width:60px;height:6px;border:1px solid var(--gold);vertical-align:middle"><span style="display:block;height:100%;width:${S.skill[s] / R.skillToAwaken * 100}%;background:var(--gold)"></span></span> ${S.skill[s]} / ${R.skillToAwaken}</p>`).join("");
   const act = Object.keys(S.active).filter(on).map(k => `${D.ultimates[k].name}（${S.active[k] - S.t > 500 ? "ステージ中" : "のこり" + Math.ceil(S.active[k] - S.t) + "秒"}）`);
   if (act.length) u += `<p>発動中：${esc(act.join("、"))}</p>`;
-  $("ults").innerHTML = u;
-  $("ultCard").hidden = !u;
+  // 同じ内容なら書き換えない（光るアニメーションを止めないため）
+  if (renderSide.ults !== u) {
+    renderSide.ults = u; $("ults").innerHTML = u;
+    $("ults").querySelectorAll("button[data-u]").forEach(b => {
+      if (reduceMotion() || !b.animate) return;
+      b.animate([{ boxShadow: "0 0 0 0 #ffd23f00", transform: "scale(1)" }, { boxShadow: "0 0 22px 4px #ffd23fcc", transform: "scale(1.03)" }, { boxShadow: "0 0 0 0 #ffd23f00", transform: "scale(1)" }], { duration: 1100, iterations: Infinity });
+    });
+  }
+  const ultOn = !!u;
+  if (ultOn && $("ultCard").hidden) pop($("ultCard"), 0);
+  $("ultCard").hidden = !ultOn;
+  $("ultCard").style.borderColor = ready.length ? "var(--gold)" : "";
+  $("ultCard").style.boxShadow = ready.length ? "0 0 18px #ffd23f55" : "";
   $("mapnote").textContent = S.mapNote;
   $("feed").innerHTML = S.log.filter(l => l.type !== "turnh").slice(-3).reverse().map(l => `<li class="${l.type}">${esc(l.text)}</li>`).join("");
 }
@@ -739,7 +776,35 @@ function drawFoes() {
     const c = x.state === "ready" ? "#2ef2c0" : "#ff3b5c";
     return `<g><rect x="${bx - 20}" y="${by - 13}" width="42" height="24" fill="${x.state === "ready" ? "#062a22" : "#1a0509"}" stroke="${c}" stroke-width="${left <= 3 && x.state === "wait" ? 2.5 : 1.2}"/><text x="${bx + 1}" y="${by + 5}" text-anchor="middle" font-family="${MONO}" font-size="14" font-weight="700" fill="${c}">${x.state === "ready" ? x.tag + " OK" : x.tag + " " + left}</text></g>`;
   }).join("");
-  $("foes").innerHTML = badges + S.enemies.map(en => {
+  // ポリゴンの破片（攻撃＝赤、止めた＝青緑、漏れた＝大きな赤）。時間は実時間で進める
+  const now = performance.now(), FXSEC = 0.9;
+  S.fx = S.fx.filter(f => (now - f.real) / 1000 < FXSEC * (f.type === "leak" ? 1.4 : 1));
+  const COL = { atk: "#ff3b5c", guard: "#2ef2c0", leak: "#ff3b5c" };
+  const fx = S.fx.map(f => {
+    const n = node(f.n), [cx, cy] = P(n), big = f.type === "leak", dur = FXSEC * (big ? 1.4 : 1);
+    const a = Math.min(1, (now - f.real) / 1000 / dur), ease = 1 - (1 - a) * (1 - a), c = COL[f.type];
+    let rnd = f.id * 9301 + 49297; const R = () => ((rnd = (rnd * 9301 + 49297) % 233280) / 233280);
+    let g = `<rect x="${cx - 82 - ease * 10}" y="${cy - 39 - ease * 8}" width="${164 + ease * 20}" height="${78 + ease * 16}" fill="none" stroke="${c}" stroke-width="${big ? 4 : 2.5}" opacity="${(1 - a) * 0.9}"/>`;
+    const N = big ? 14 : 9;
+    for (let i = 0; i < N; i++) {
+      const ang = (i / N) * Math.PI * 2 + R() * 0.6, dist = (60 + R() * 40) + ease * (big ? 120 : 70), sz = (big ? 12 : 8) + R() * 10;
+      const x = cx + Math.cos(ang) * dist * 1.3, y = cy + Math.sin(ang) * dist * 0.7, rot = R() * 360 + a * 240;
+      g += `<polygon points="0,${-sz} ${sz * 0.9},${sz * 0.7} ${-sz * 0.8},${sz * 0.5}" transform="translate(${x} ${y}) rotate(${rot})" fill="${c}" fill-opacity="${(1 - a) * 0.75}" stroke="#fff" stroke-opacity="${(1 - a) * 0.5}" stroke-width="1"/>`;
+    }
+    return `<g pointer-events="none">${g}</g>`;
+  }).join("");
+  // 敵がいる場所：ギザギザの赤い枠が点滅する
+  const hot = new Set(S.enemies.map(en => where(en)));
+  const blink = 0.45 + 0.35 * Math.sin(now / 120);
+  const jag = [...hot].map(id => {
+    const [cx, cy] = P(node(id)), w = 86, h = 44, pts = [];
+    for (let i = 0; i <= 12; i++) pts.push(`${cx - w + i * w / 6},${cy - h - (i % 2 ? 7 : 0)}`);
+    for (let i = 0; i <= 6; i++) pts.push(`${cx + w + (i % 2 ? 7 : 0)},${cy - h + i * h / 3}`);
+    for (let i = 0; i <= 12; i++) pts.push(`${cx + w - i * w / 6},${cy + h + (i % 2 ? 7 : 0)}`);
+    for (let i = 0; i <= 6; i++) pts.push(`${cx - w - (i % 2 ? 7 : 0)},${cy + h - i * h / 3}`);
+    return `<polygon points="${pts.join(" ")}" fill="none" stroke="#ff3b5c" stroke-width="2" opacity="${blink}" pointer-events="none"/>`;
+  }).join("");
+  $("foes").innerHTML = jag + fx + badges + S.enemies.map(en => {
     const a = node(st.path[en.i]), b = node(st.path[Math.min(en.i + 1, st.path.length - 1)]);
     const [x1, y1] = P(a), [x2, y2] = P(b), e = D.enemies[en.key];
     const k = where(en), i = (per[k] = (per[k] || 0) + 1) - 1;
