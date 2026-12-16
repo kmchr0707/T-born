@@ -71,7 +71,7 @@ function newStage(idx) {
     cracks: new Set(), enemies: [], frozen: new Set(), active: {}, skill: {},
     log: [], leaked: 0, done: new Set(), reqs: [], over: false, sel: null,
     bossHp: st.boss ? D.enemies[st.boss].hp : 0, aiAcc: 0, aiBlocked: false,
-    avail: unlockedUpTo(idx), tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
+    avail: unlockedUpTo(idx), introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
   };
   st.nodes.forEach(n => (S.placed[n.id] = []));
   if (st.crackEvery) addCracks();
@@ -94,24 +94,140 @@ const avail = () => D.actions.filter(a => S.avail.has(a.id));
 
 // ステージの前の説明：1枚ずつ、クリック・Enter・タップで進む
 let brief = null;
+// 敵キャラクターの絵（SVG）。体は共通で、顔と小物で見分ける
+function foeArt(key, size, x, y) {
+  const e = D.enemies[key], c = e.color;
+  const pos = x === undefined ? "" : ` x="${x}" y="${y}"`;
+  const body = (fill, op) => `<path d="M18 94 Q14 46 50 16 Q86 46 82 94 Z" fill="${fill}" stroke="${c}" stroke-width="3" ${op ? `opacity="${op}"` : ""}/>`;
+  const face = `<ellipse cx="50" cy="58" rx="22" ry="20" fill="#05080b"/>`;
+  const eyes = (style) => ({
+    round: `<circle cx="41" cy="56" r="4.5" fill="${c}"/><circle cx="59" cy="56" r="4.5" fill="${c}"/>`,
+    sharp: `<path d="M34 52 L46 57 L34 59 Z M66 52 L54 57 L66 59 Z" fill="#ff3b5c"/>`,
+    sleepy: `<path d="M35 57 h11 M54 57 h11" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`,
+    smile: `<path d="M35 58 q5 -6 10 0 M55 58 q5 -6 10 0" stroke="${c}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+    slit: `<path d="M36 55 l10 3 M64 55 l-10 3" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`
+  }[style]);
+  const mouth = m => ({
+    grin: `<path d="M42 67 q8 6 16 0" stroke="${c}" stroke-width="2.5" fill="none"/>`,
+    open: `<ellipse cx="50" cy="69" rx="6" ry="5" fill="${c}" opacity=".8"/>`,
+    flat: `<path d="M43 69 h14" stroke="${c}" stroke-width="2.5"/>`,
+    fang: `<path d="M41 66 h18 l-3 5 -3 -4 -3 4 -3 -4 -3 4 z" fill="#e6fff8"/>`
+  }[m]);
+  let art = "";
+  switch (key) {
+    case "turibari": // 頭の釣り針と、ひらひらのエサ
+      art = body("#0b1a26") + `<path d="M50 16 V6 q0 -4 6 -4 q8 0 8 9 q0 8 -7 8 q-5 0 -6 -5" stroke="${c}" stroke-width="3" fill="none"/><path d="M57 21 l6 8 l-8 -1 z" fill="#ffd23f"/>` + face + eyes("round") + mouth("grin"); break;
+    case "kaginusumi": // 頭の鍵と、目元のマスク
+      art = body("#1c1408") + `<circle cx="50" cy="9" r="6" fill="none" stroke="#ffd23f" stroke-width="3"/><path d="M50 15 V24 M50 20 h4" stroke="#ffd23f" stroke-width="3"/>` + face + `<rect x="28" y="50" width="44" height="12" rx="5" fill="${c}"/>` + `<circle cx="41" cy="56" r="3.5" fill="#05080b"/><circle cx="59" cy="56" r="3.5" fill="#05080b"/>` + mouth("grin"); break;
+    case "akeppa": // 開いた扉の体
+      art = `<path d="M22 94 V40 Q22 18 50 18 Q78 18 78 40 V94 Z" fill="#240a0e" stroke="${c}" stroke-width="3"/><path d="M50 18 Q78 18 78 40 V94 H62 V36 Q62 26 50 22 Z" fill="${c}" opacity=".35"/>` + face + eyes("sleepy") + mouth("open"); break;
+    case "sukima": // 体を走るひび
+      art = body("#0f1a07") + face + eyes("slit") + mouth("grin") + `<path d="M30 30 l8 10 l-6 6 l10 12 l-4 8 l8 14" stroke="#ff3b5c" stroke-width="2.5" fill="none"/>`; break;
+    case "hitojichi": // 南京錠と鎖
+      art = body("#170a24") + face + eyes("sharp") + mouth("fang") + `<path d="M34 82 q16 -10 32 0" stroke="#9aa" stroke-width="3" stroke-dasharray="4 3" fill="none"/><rect x="40" y="78" width="20" height="16" rx="2" fill="${c}"/><path d="M44 78 v-5 a6 6 0 0 1 12 0 v5" stroke="${c}" stroke-width="3" fill="none"/>`; break;
+    case "uchigawa": // 半分すけた体と、社員証
+      art = body("#1a1a1a", ".6") + face + eyes("smile") + mouth("flat") + `<rect x="56" y="76" width="16" height="12" rx="2" fill="#e6fff8"/><rect x="58" y="78" width="5" height="5" fill="${c}"/><path d="M64 79 h6 M58 85 h12" stroke="#4a4a4a" stroke-width="1.5"/>`; break;
+    case "narisuma": // 顔の半分が仮面
+      art = body("#22060f") + face + `<path d="M50 38 Q28 40 28 58 Q30 76 50 78 Z" fill="#f4e9ee"/><path d="M36 56 q5 -5 10 0" stroke="#22060f" stroke-width="3" fill="none"/><path d="M38 68 q6 4 12 0" stroke="#22060f" stroke-width="2" fill="none"/><circle cx="59" cy="56" r="4.5" fill="${c}"/>`; break;
+    case "okiwasure": // ねむそうな目と、置き忘れたかばん
+      art = body("#121820") + face + eyes("sleepy") + mouth("open") + `<text x="70" y="26" font-size="14" font-weight="700" fill="${c}">z</text><text x="80" y="14" font-size="10" font-weight="700" fill="${c}">z</text><rect x="64" y="80" width="20" height="14" rx="2" fill="#39c6ff" opacity=".7"/><path d="M69 80 v-4 h10 v4" stroke="#39c6ff" stroke-width="2" fill="none"/>`; break;
+    case "mirage": // ずれて重なる体（偽物）と王冠
+      art = `<g opacity=".45" transform="translate(-6 0)">${body("none")}</g><g opacity=".45" transform="translate(6 0)">${body("none").replace(c, "#39c6ff")}</g>` + body("#200614") + `<path d="M36 20 l5 -10 l9 8 l9 -8 l5 10 z" fill="#ffd23f"/>` + face + eyes("sharp") + mouth("grin") + `<rect x="26" y="44" width="48" height="3" fill="#39c6ff" opacity=".6"/>`; break;
+    default:
+      art = body("#111") + face + eyes("round") + mouth("flat");
+  }
+  return `<svg${pos} width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true" style="flex:none;overflow:visible">${art}</svg>`;
+}
+const foeHead = (key, size) => `<span style="display:inline-block;vertical-align:middle;margin-right:6px">${foeArt(key, size)}</span>`;
+
+// 出会った敵（図鑑に記録）
+const metFoes = new Set(store.get("foes", []));
+function meet(key) { if (!metFoes.has(key)) { metFoes.add(key); store.set("foes", [...metFoes]); } }
+
+// 必要になった瞬間に出す説明（ゲーム中に一度だけ）
+const shownTips = new Set();
+const taught = new Set(); // きっかけで説明した守り（ゲーム中に一度だけ）
+function tip(id, extra) {
+  const T = D.tips && D.tips[id];
+  if (!T || !S || S.st.tutorial || shownTips.has(id)) return;
+  if (T.need && !S.avail.has(T.need)) return;
+  shownTips.add(id);
+  S.queue.push([`<h4>先輩アオイより</h4><h3>${esc(T.head)}</h3><p>${esc(T.text)}</p>`, ...(extra || [])]);
+}
+// 説明と、それに関係する守りのページ（守りはまだ説明していないときだけ）
+function teach(id, act, head) {
+  const before = S.queue.length; tip(id);
+  const pg = S.st.tutorial || taught.has(act) ? [] : explainAct(act, head);
+  if (pg.length) taught.add(act);
+  if (!pg.length) return;
+  if (S.queue.length > before) S.queue[S.queue.length - 1].push(...pg); else S.queue.push(pg);
+}
+// まだ説明していない守りのページ
+function explainAct(id, head) {
+  if (!ACT[id] || !S.avail.has(id) || S.explained.has(id)) return [];
+  S.explained.add(id);
+  return [actPage(ACT[id], head)];
+}
+
+// 前のステージまでに出てきた敵
+function seenBefore(idx) {
+  const set = new Set();
+  D.stages.slice(0, idx).forEach(s => { s.spawns.forEach(sp => set.add(sp.enemy)); if (s.boss) set.add(s.boss); });
+  return set;
+}
+const KIND_JA = { entrance: "入口", desk: "机", shared: "共有の場所", vault: "金庫", exit: "出口", global: "全体（場所を選ばない）" };
+const actPage = (a, head) => `<h4>${esc(head)}</h4><h3>${esc(a.name)}</h3><p>${esc(a.desc)}</p>
+  <p class="term">置く場所：${esc(a.target.map(t => KIND_JA[t] || t).join("・"))}</p>`;
+// その敵に効く守りのうち、このステージで新しく使えるもの
+const newCounters = (st, key) => (st.unlock || []).filter(id => ACT[id] && D.enemies[key].block && D.enemies[key].block[id]);
+
+// ステージの前：ステージの紹介と危険度。敵や守りの説明は、必要になった瞬間に出す
 function stageBriefing(idx) {
   const st = D.stages[idx];
-  const prevEnemies = new Set();
-  D.stages.slice(0, idx).forEach(s => { s.spawns.forEach(sp => prevEnemies.add(sp.enemy)); if (s.boss) prevEnemies.add(s.boss); });
-  const foes = [...new Set(st.spawns.map(sp => sp.enemy).concat(st.boss ? [st.boss] : []))].filter(k => !prevEnemies.has(k));
-  const acts = (st.unlock || []).map(id => ACT[id]).filter(Boolean);
-  const counters = id => Object.entries(D.enemies).filter(([, e]) => e.block && e.block[id]).map(([, e]) => e.name);
   const lvN = st.level || 1, lvMax = (R.levels || []).length || 5;
   const pages = [
     `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}</p><p>${st.time}秒間、守り切れば勝利。</p>
      <p>危険度 <b class="term">${"★".repeat(lvN)}${"☆".repeat(Math.max(0, lvMax - lvN))}</b><br><small>${esc(levelOf(st).note || "")}</small></p>`
   ];
-  foes.forEach(k => { const e = D.enemies[k]; pages.push(`<h4>新しく現れる敵</h4><h3>${esc(e.name)}</h3><p>${esc(e.method)}</p>`); });
-  acts.forEach(a => { const c = counters(a.id); pages.push(`<h4>新しく使える守り</h4><h3>${esc(a.name)}</h3><p>${esc(a.desc)}</p>${c.length ? `<p class="term">よく効く相手：${esc(c.join("、"))}</p>` : ""}`); });
-  if (st.briefing) pages.push(`<h4>先輩アオイのヒント</h4><p>${esc(st.briefing)}</p>`);
+  // 最初から効いてくるボスと、特定の敵に結びつかない守りだけは、始める前に説明する
+  if (st.boss && !seenBefore(idx).has(st.boss)) {
+    const e = D.enemies[st.boss];
+    meet(st.boss);
+    pages.push(`<h4>ボス登場</h4><div style="display:flex;gap:16px;align-items:center">${foeArt(st.boss, 120)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div><p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>`);
+    newCounters(st, st.boss).forEach(id => { pages.push(actPage(ACT[id], "ボスに効く守り")); S.explained.add(id); });
+  }
+  if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
   brief = { pages, i: 0 };
   showBrief();
 }
+
+// 予兆が初めて出た瞬間：ゲームを止めて、その敵と、効く新しい守りを説明する
+function introCheck() {
+  if (S.st.tutorial || brief || !$("modal").hidden) return;
+  if (upcoming().list.length >= 3) teach("crowd", "test", "予兆が重なったときの守り");
+  if (S.work < 40) tip("lowWork");
+  if (S.queue.length) { brief = { pages: S.queue.shift(), i: 0 }; showBrief(); return; }
+  const seen = seenBefore(S.idx);
+  for (const x of upcoming().list) {
+    const key = x.s.enemy;
+    if (S.introduced.has(key)) continue;
+    S.introduced.add(key);
+    const pages = [];
+    if (!seen.has(key)) {
+      const e = D.enemies[key];
+      meet(key);
+      pages.push(`<h4>新しい敵が近づいている！</h4><div style="display:flex;gap:16px;align-items:center">${foeArt(key, 110)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>
+        <p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>
+        <p class="term">やって来る場所：${esc(node(x.s.at).name)}（予兆 ${x.tag}）</p>`);
+      if (e.kind === "spoof") pages.push(`<h4>この敵への守り方</h4><h3>別の方法で確かめる</h3><p>依頼が来たら「すぐ対応する」ではなく「別の方法で確かめる」を選ぼう。いつもの連絡先にかけ直せば、偽物だと見抜ける。</p>`);
+    }
+    newCounters(S.st, key).filter(id => !S.explained.has(id)).forEach(id => {
+      pages.push(actPage(ACT[id], `${D.enemies[key].name}に効く、新しい守り`)); S.explained.add(id);
+    });
+    if (pages.length) { brief = { pages, i: 0 }; showBrief(); return; }
+  }
+}
+
 function showBrief() {
   const n = brief.pages.length, last = brief.i === n - 1;
   const back = brief.i > 0 ? `<button id="bBack">もどる</button>` : "";
@@ -144,6 +260,7 @@ function addLog(type, text, term, en, extra) { S.log.push({ type, text, term, en
 function addCracks() {
   if (on("zeroday") || on("blackbox")) return;
   S.st.nodes.filter(n => n.id === "web").forEach(n => { if (!((S.timers.patch[n.id] || 0) > S.t)) S.cracks.add(n.id); });
+  if (S.cracks.size) teach("crack", "patch", "ひびに効く守り");
   S.mapDirty = true;
 }
 
@@ -158,6 +275,7 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   const a = viaAction || how;
   if (ULT_OF[a]) {
     S.skill[a] = (S.skill[a] || 0) + 1;
+    if (S.skill[a] === R.skillToAwaken) tip("awaken");
     if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? ACT[a].name : "確かめる"}」が必殺技「${D.ultimates[ULT_OF[a]].name}」に覚醒した。`);
   }
   const tw = curTut();
@@ -169,6 +287,7 @@ function leak(amount, enemyKey, extra) {
   S.info = Math.max(0, S.info - n);
   S.leaked += n;
   addLog("leak", `${e.name}：${extra || e.win}（情報 -${n}）`, e.term, undefined, { key: enemyKey, n });
+  tip("leak");
   flash();
 }
 function flash() { const b = $("board"); b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit"); }
@@ -186,8 +305,9 @@ function entryCheck(sp, kind) {
 
 function spawn(sp) {
   const key = sp.enemy, e = D.enemies[key], first = S.st.path[0];
+  meet(key);
   const mk = hidden => { S.enemies.push({ uid: ++uid, key, i: 0, p: 0, hidden }); S.mapDirty = true; return uid; };
-  const enter = (hidden, text) => { const u = mk(hidden); addLog("enter", `${e.name}：${text || e.win}`, e.term, u, { key }); };
+  const enter = (hidden, text) => { const u = mk(hidden); addLog("enter", `${e.name}：${text || e.win}`, e.term, u, { key }); teach("enter", "split", "入り込んだ敵を遅らせる守り"); };
   switch (e.kind) {
     case "bait":
       if (on("firewall")) return blocked(key, "firewall");
@@ -202,7 +322,7 @@ function spawn(sp) {
       const b = entryCheck(sp, e.kind);
       if (b) return blocked(key, b[0], b[1]);
       if (S.globals.has("backup")) return blocked(key, "backup");
-      S.frozen.add(first);
+      S.frozen.add(first); tip("freeze");
       S.enemies.push({ uid: ++uid, key, i: 0, p: 0, hidden: false, ransom: true });
       S.mapDirty = true; addLog("enter", `${e.name}：${e.win}`, e.term, undefined, { key, frozen: true }); flash(); return;
     }
@@ -269,6 +389,7 @@ function tick(dt) {
   S.reqs.filter(q => S.t >= q.until).forEach(q => answer(q.id, false, true));
   for (const k in S.active) if (S.active[k] <= S.t) { delete S.active[k]; S.dirty = true; }
   if (S.info <= 0 || S.work <= 0) return gameOver();
+  introCheck();
   if (S.t >= st.time && !S.reqs.length && !curTut()) return finish();
 }
 
@@ -291,6 +412,7 @@ function answer(id, verify, timeout) {
 function bossHit() {
   if (!S.st.boss || S.bossHp === 0) return;
   S.bossHp--;
+  if (S.bossHp > 0) tip("boss");
   const b = D.enemies[S.st.boss].name;
   addLog("info", S.bossHp > 0 ? `${b}の幻が弱まった（残り ${S.bossHp}）。` : `${b}の幻が消えた！町の人が「確かめる」習慣を覚え、もう偽の依頼にはだまされない。`);
 }
@@ -341,15 +463,15 @@ function finish() {
   const keys = Object.keys(by);
   const nBlock = keys.reduce((a, k) => a + Object.values(by[k].block).reduce((x, y) => x + y, 0) + Object.values(by[k].caught).reduce((x, y) => x + y, 0), 0);
   const nLeak = keys.reduce((a, k) => a + by[k].leakN, 0);
-  const line = (name, body, tag) => `<li><b>${esc(name)}</b>　${body}${tag ? `<br><span class="term">${esc(tag)}</span>` : ""}</li>`;
+  const line = (name, body, tag, key) => `<li style="list-style:none;margin-left:-1.2em">${key ? foeHead(key, 30) : ""}<b>${esc(name)}</b>　${body}${tag ? `<br><span class="term" style="margin-left:${key ? 36 : 0}px">${esc(tag)}</span>` : ""}</li>`;
   const good = [], bad = [];
   keys.forEach(k => {
     const e = D.enemies[k], g = by[k];
-    Object.entries(g.block).forEach(([how, n]) => good.push(line(e.name, (how === "airule" ? "社外のAIへの流出を" : "") + `${esc(howName(how))}で止めた ×${n}`, "")));
-    Object.entries(g.caught).forEach(([how, n]) => good.push(line(e.name, `入り込まれたが、${esc(howName(how === "soc" ? "soc" : "watch"))}で追い出した ×${n}`, "")));
-    if (g.leakN) bad.push(line(e.name, `${g.leakN}回漏れた（情報 -${g.leak}）`, "次は：" + fixFor(k)));
-    if (g.frozen) bad.push(line(e.name, `部屋を凍らされ、仕事が止まった ×${g.frozen}`, "次は：" + fixFor(k)));
-    if (g.enter && !g.leakN) bad.push(line(e.name, `入り込まれたまま ×${g.enter}`, "次は：" + fixFor(k)));
+    Object.entries(g.block).forEach(([how, n]) => good.push(line(e.name, (how === "airule" ? "社外のAIへの流出を" : "") + `${esc(howName(how))}で止めた ×${n}`, "", k)));
+    Object.entries(g.caught).forEach(([how, n]) => good.push(line(e.name, `入り込まれたが、${esc(howName(how === "soc" ? "soc" : "watch"))}で追い出した ×${n}`, "", k)));
+    if (g.leakN) bad.push(line(e.name, `${g.leakN}回漏れた（情報 -${g.leak}）`, "次は：" + fixFor(k), k));
+    if (g.frozen) bad.push(line(e.name, `部屋を凍らされ、仕事が止まった ×${g.frozen}`, "次は：" + fixFor(k), k));
+    if (g.enter && !g.leakN) bad.push(line(e.name, `入り込まれたまま ×${g.enter}`, "次は：" + fixFor(k), k));
   });
   // 今回出てきた現実の言葉
   const terms = new Map();
@@ -567,7 +689,7 @@ function drawFoes() {
     const k = where(en), i = (per[k] = (per[k] || 0) + 1) - 1;
     const ex = x1 + (x2 - x1) * en.p - 30 + i * 30, ey = y1 + (y2 - y1) * en.p - 60;
     if (en.hidden) return `<g><polygon points="${ex},${ey - 17} ${ex + 17},${ey} ${ex},${ey + 17} ${ex - 17},${ey}" fill="none" stroke="#ff3b5c" stroke-opacity=".6" stroke-dasharray="3 3"/><text x="${ex}" y="${ey + 6}" text-anchor="middle" font-family="${MONO}" font-size="16" font-weight="700" fill="#ff3b5c" fill-opacity=".7">?</text></g>`;
-    return `<g><polygon points="${ex},${ey - 18} ${ex + 18},${ey} ${ex},${ey + 18} ${ex - 18},${ey}" fill="#1a0509" stroke="${e.color}" stroke-width="2.5"/><rect x="${ex - 8}" y="${ey - 5}" width="5" height="3" fill="#ff3b5c"/><rect x="${ex + 3}" y="${ey - 5}" width="5" height="3" fill="#ff3b5c"/><text x="${ex}" y="${ey + 11}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${esc(e.mark)}</text><text x="${ex}" y="${ey - 24}" text-anchor="middle" font-family="${MONO}" font-size="11" fill="${e.color}">${esc(e.name)}</text></g>`;
+    return `<g>${foeArt(en.key, 46, ex - 23, ey - 24)}<text x="${ex}" y="${ey - 28}" text-anchor="middle" font-family="${MONO}" font-size="12" font-weight="700" fill="${e.color}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text></g>`;
   }).join("");
 }
 
@@ -615,7 +737,10 @@ function selectStage() {
   $("mBack").onclick = closeModal;
 }
 function showBook() {
-  modal(`<h3>必殺技の図鑑</h3><p>守りで敵を止めて覚醒させた必殺技が、ここに記録されます。</p><div class="book">${Object.entries(D.ultimates).map(([k, u]) =>
+  modal(`<h3>敵の図鑑</h3><p>出会った敵が、ここに記録されます。</p><div class="book">${Object.entries(D.enemies).map(([k, e]) =>
+    metFoes.has(k) ? `<div><div style="display:flex;gap:10px;align-items:center">${foeArt(k, 56)}<b>${esc(e.name)}</b></div><small>${esc(e.quote || "")}</small><br>${esc(e.trait || e.method)}<br><span class="term">現実では：${esc(e.term)}</span></div>`
+      : `<div class="no"><b>？？？</b><br>まだ出会っていない</div>`).join("")}</div>
+    <h3>必殺技の図鑑</h3><p>守りで敵を止めて覚醒させた必殺技が、ここに記録されます。</p><div class="book">${Object.entries(D.ultimates).map(([k, u]) =>
     book.has(k) ? `<div><b>${esc(u.name)}</b><br>${esc(u.real)}</div>` : `<div class="no"><b>？？？</b><br>まだ覚醒していない</div>`).join("")}</div>${back()}`);
   $("mBack").onclick = closeModal;
 }
