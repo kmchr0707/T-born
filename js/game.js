@@ -21,6 +21,12 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem("leaklock." + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem("leaklock." + k, JSON.stringify(v)); } catch (e) {} }
 };
+// ステージ構成が変わったら、古い進み具合（クリア記録など）を消す。設定・図鑑は残す
+const SAVE_VER = "7stage-1";
+if (store.get("saveVer", "") !== SAVE_VER) {
+  ["cleared", "best", "missionStars", "waveDrills", "encounterPractice", "replayTutorial", "drilled"].forEach(k => { try { localStorage.removeItem("leaklock." + k); } catch (e) {} });
+  store.set("saveVer", SAVE_VER);
+}
 const CFG = Object.assign({ speed: 1, diff: "normal", tutorial: "auto", scan: true }, store.get("settings", {}));
 const DIFF = { easy: { warn: 12, edge: 1.4, name: "やさしい" }, normal: { warn: R.warnSec, edge: 1, name: "ふつう" }, hard: { warn: 5, edge: 0.75, name: "むずかしい" } };
 const book = new Set(store.get("book", []));
@@ -1410,10 +1416,9 @@ function settings(ret) {
 $("tStart").onclick = () => {
   const replay = store.get("replayTutorial", false);
   if (replay) store.set("replayTutorial", false);
-  const next = D.stages.findIndex(st=>!cleared.has(st.id));
-  if (replay || CFG.tutorial === "always") newStage(0);
-  else if (next < 0) selectStage();
-  else newStage(next);
+  // 「はじめる」はいつも最初から：チュートリアルをまだクリアしていなければチュートリアル、していればステージ1。
+  // 続きのステージは「ステージ選択」から選ぶ
+  newStage(replay || CFG.tutorial === "always" || !cleared.has(D.stages[0].id) ? 0 : 1);
 };
 $("tSelect").onclick = selectStage;
 $("tBook").onclick = showBook;
