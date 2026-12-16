@@ -945,6 +945,7 @@ function drawMap() {
   let svg = `<defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#0f2730" stroke-width="1"/></pattern>
     <radialGradient id="glow"><stop offset="0" stop-color="#2ef2c0" stop-opacity=".12"/><stop offset="1" stop-color="#2ef2c0" stop-opacity="0"/></radialGradient></defs>
     <rect width="1000" height="560" fill="#04090c"/><rect width="1000" height="560" fill="url(#grid)"/><ellipse cx="500" cy="280" rx="520" ry="300" fill="url(#glow)"/>`;
+  svg += `<g id="clouds" pointer-events="none">${CLOUDS.map((c, i) => `<g data-c="${i}" opacity="${c.op}">${c.art}</g>`).join("")}</g>`;
   svg += edges.map(([a, b, ex]) => {
     const [x1, y1] = P(a), [x2, y2] = P(b), c = ex ? "#ff3b5c" : "#39c6ff";
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-opacity=".18" stroke-width="10"/>
@@ -1008,8 +1009,48 @@ function drawApproach(list, reveal, win) {
       <text x="${tx}" y="${ty + 34}" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${c}" stroke="#05080b" stroke-width="3" paint-order="stroke">${x.tag} ${ok ? "OK" : Math.ceil(left) + "s"}</text>${reveal ? `<text x="${tx}" y="${ty + 49}" text-anchor="middle" font-size="12" font-weight="700" fill="${c}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text>` : ""}</g>`;
   }).join("");
 }
+// 背景の雲：記号を雲の形に並べたもの。ゆっくり右から左へ流れる
+const CLOUDS = (() => {
+  let r = 7; const R = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  const SYM = "+*#=~01:";
+  const T = [
+    ["       ####           ", "    ##########  ####  ", "  #################### ", " ######################", "######################", " #################### "],
+    ["         ###      ", "   ###  #######   ", "  ##############  ", " ################ ", "##################", "  ##############  "],
+    ["     ####     ", "  ##########  ", " ############ ", "##############", "  ##########  "]
+  ];
+  const make = (k, scale) => {
+    const m = T[k]; let t = "";
+    const at = (x, y) => (m[y] && m[y][x] === "#");
+    m.forEach((row, y) => {
+      let line = "";
+      for (let x = 0; x < row.length; x++) {
+        if (!at(x, y)) { line += " "; continue; }
+        const edge = !at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1);
+        line += edge ? ".:'"[Math.floor(R() * 3)] : SYM[Math.floor(R() * SYM.length)];
+      }
+      t += `<tspan x="0" dy="${13 * scale}">${line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</tspan>`;
+    });
+    return `<text font-family="${MONO}" font-size="${12 * scale}" fill="#7fdcff" xml:space="preserve">${t}</text>`;
+  };
+  return [
+    { y: 26, v: 9, x0: 120, op: .3, art: make(0, 1.1) },
+    { y: 150, v: 5, x0: 640, op: .2, art: make(1, 1.4) },
+    { y: 300, v: 7, x0: 380, op: .22, art: make(2, 1) },
+    { y: 380, v: 11, x0: 900, op: .26, art: make(1, 1.1) },
+    { y: 470, v: 4, x0: 60, op: .18, art: make(0, .9) }
+  ];
+})();
+function moveClouds(now) {
+  const g = $("clouds"); if (!g) return;
+  const t = reduceMotion() ? 0 : now / 1000;
+  g.querySelectorAll("[data-c]").forEach(el => {
+    const c = CLOUDS[el.dataset.c], x = ((c.x0 - t * c.v) % 1400 + 1400) % 1400 - 300;
+    el.setAttribute("transform", `translate(${x.toFixed(1)} ${c.y})`);
+  });
+}
 function drawFoes() {
   const st = S.st, per = {}, at = {};
+  moveClouds(performance.now());
   const up = upcoming();
   const appr = drawApproach(up.pending, up.reveal, up.win);
   const badges = up.pending.map(x => {
