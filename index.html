@@ -38,6 +38,7 @@
 
   <main class="play">
     <section class="board" id="board">
+      <div id="routeNotice" role="status"></div>
       <svg id="map" viewBox="0 0 1000 560" role="img" aria-label="ネットワークマップ"></svg>
       <ol class="feed" id="feed"></ol>
       <p class="mapnote" id="mapnote"></p>
@@ -49,7 +50,7 @@
         <ul id="hints" class="hints"></ul>
       </div>
       <div class="card">
-        <h2>守り</h2>
+        <div class="guide-head"><h2>守り</h2><button id="openGuide" aria-haspopup="dialog">守りの対応表</button></div>
         <div id="actions" class="actions"></div>
       </div>
       <div class="card" id="ultCard" hidden>
@@ -75,5 +76,102 @@
 
 <script src="js/data.js"></script>
 <script src="js/game.js"></script>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <div class="guide-head"><h2 id="guideTitle">守りの対応表</h2><form method="dialog"><button autofocus>閉じる</button></form></div>
+  <p>一時停止中 ｜ 場所はこのステージの名前で表示しています。</p>
+  <dl></dl>
+</dialog>
+<script>
+(() => {
+  const byId = id => document.getElementById(id);
+  const guide = byId('guide');
+  const data = window.LL_DATA;
+  const targets = {
+    door: 'カギヌスミ・スキマ・ヒトジチの侵入を防ぐ。入口の仕事も止まる。',
+    mfa: 'カギヌスミの合鍵を無効にする。',
+    patch: 'スキマ・ヒトジチが使うひびを30秒間ふさぐ。',
+    watch: '侵入した敵やウチガワを追い出す。凍結には机の見張りが有効。',
+    split: '侵入後の移動速度を半分にする。見張りと組み合わせよう。',
+    encrypt: '金庫からの持ち出しとオキワスレの被害を軽減する。',
+    backup: 'ヒトジチによる凍結を防ぎ、凍った部屋も復旧する。',
+    patrol: 'アケッパによる共有リンクからの流出を防ぐ。',
+    train: 'ツリバリのだましメールを30秒間防ぐ。',
+    carry: 'オキワスレによる端末紛失時の流出を防ぐ。',
+    airule: 'ミラージュ戦で社外AIへの定期的な流出を止める。'
+  };
+  byId('openGuide').onclick = () => {
+    const state = window.LL_DEBUG.S;
+    if (!state || state.over || !byId('modal').hidden) return;
+    const list = guide.querySelector('dl');
+    list.replaceChildren();
+    function row(name, place, effect) {
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      term.textContent = name;
+      const location = document.createElement('strong');
+      location.textContent = place;
+      detail.append(location, effect);
+      list.append(term, detail);
+    }
+    for (const a of data.actions) {
+      const places = state.st.nodes.filter(n => a.target.includes(n.kind));
+      row(a.name, a.target.includes('global') ? '全体' : places.map(n => n.name).join(' ／ '), targets[a.id] || a.desc);
+    }
+    row('別の方法で確かめる', '依頼が届いたとき', 'ナリスマの依頼や偽動画による誤送信を防ぐ。');
+    // 既存の一時停止判定を利用。ゲームの状態は書き換えない。
+    byId('modal').hidden = false;
+    guide.showModal();
+    guide.scrollTop = 0;
+  };
+  guide.onclose = () => {
+    byId('modal').hidden = true;
+    byId('openGuide').focus();
+  };
+
+  const routes = {
+    open: ['shared', 'link'], lost: ['desk', 'device'],
+    spoof: ['desk', 'phone'], boss: ['shared', 'ai']
+  };
+  const map = byId('map');
+  const notice = byId('routeNotice');
+  // ログは新しい順に確認。凍結だけの通知には情報の減少がない。
+  function showRoute() {
+    const state = window.LL_DEBUG.S;
+    if (!state) return;
+    const event = state.log.findLast(l => l.type === 'leak' && l.text.includes('（情報 -'));
+    const ai = state.st.boss && !state.globals.has('airule');
+    const recent = event && state.t - event.t < 6;
+    const enemy = recent && Object.values(data.enemies).find(e => event.text.startsWith(e.name + '：'));
+    const kind = enemy ? enemy.kind : ai ? 'boss' : '';
+    const ids = kind ? routes[kind] || state.st.path : [];
+    const nodes = ids.map(id => state.st.nodes.find(n => n.id === id)).filter(Boolean);
+    const names = nodes.map(n => n.name);
+    if (kind === 'spoof') names.push('なりすまし相手');
+    if (kind && !routes[kind]) names.push('持ち出し');
+    const label = enemy ? '流出発生 ｜ ' + enemy.name : '流出中 ｜ 10秒ごと';
+    const message = kind ? label + '　' + names.join(' → ') : '';
+    if (notice.textContent !== message) notice.textContent = message;
+    if (map.dataset.route === kind && !!map.querySelector('.trace') === !!kind) return;
+    map.dataset.route = kind;
+    map.querySelectorAll('.trace').forEach(el => el.remove());
+    map.querySelectorAll('.affected').forEach(el => el.classList.remove('affected'));
+    nodes.forEach((n, i) => {
+      const card = map.querySelector('[data-id="' + n.id + '"]');
+      if (card) card.classList.add('affected');
+      if (!i) return;
+      const prev = nodes[i - 1];
+      const x = prev.x * 10, y = prev.y * 5.6;
+      const dx = n.x * 10 - x, dy = n.y * 5.6 - y;
+      const len = Math.hypot(dx, dy);
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('class', 'trace');
+      path.setAttribute('transform', 'translate(' + x + ' ' + y + ') rotate(' + Math.atan2(dy, dx) * 180 / Math.PI + ')');
+      path.setAttribute('d', 'M0 0H' + len + ' M' + (len / 2 - 9) + ' -13l14 13 -14 13');
+      map.insertBefore(path, map.querySelector('.node'));
+    });
+  }
+  new MutationObserver(showRoute).observe(byId('feed'), { childList: true });
+})();
+</script>
 </body>
 </html>
