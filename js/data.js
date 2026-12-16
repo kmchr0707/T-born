@@ -8,8 +8,15 @@ window.LL_DATA = {
     info: 100,          // 情報ゲージの初期値
     work: 100,          // 業務ゲージの初期値
     budgetStart: 4,     // ステージ開始時の予算
-    budgetEvery: 4,     // 予算が1増えるまでの秒数
-    budgetMax: 6,       // 予算の上限
+    budgetEvery: 4,     // 予算が1回復するまでの秒数（levels の regen がないときに使う。業務ゲージが低いほど遅くなる）
+    budgetMax: 10,      // 予算の上限
+    budgetCarry: 0.5,   // クリアしたとき、残った予算のうち次のステージへ持ち越す割合
+    // 維持費：置いている守りに、feeEvery 秒ごとにかかる予算（使い切りの守りにはかからない）
+    // 守りを置きっぱなしにすると予算が減り続け、払えなくなると古い守りから外れていく
+    feeEvery: 10,
+    fees: { door: 1, mfa: 1, watch: 1, split: 1, encrypt: 1, backup: 1, patrol: 1, carry: 1, airule: 1 },
+    // クールタイム：守りを一度使うと、同じ守りを次に使えるまでの秒数（チュートリアルと練習では使わない）
+    cooldowns: { door: 4, mfa: 4, watch: 4, split: 5, encrypt: 6, backup: 8, patrol: 4, train: 8, patch: 5, test: 15, carry: 6, airule: 6 },
     workRegen: 1,       // 10秒ごとに回復する業務ゲージ
     skillToAwaken: 2,   // 必殺技に覚醒するまでに必要な「止めた回数」
     warnSec: 8,         // 敵が来る何秒前に予兆を出すか
@@ -20,12 +27,13 @@ window.LL_DATA = {
     escalate: { start: 15, gap: 13, minGap: 4, shrink: 0.85 },
     // ステージの危険度（ステージの level で選ぶ）。設定の「むずかしさ」と掛け合わせて使う
     // edge: 敵の進む時間の倍率（小さいほど速い） / warn: 予兆が出るまでの秒数に足す数 / gap・minGap: 追加トラブルの最初の間隔・いちばん短い間隔
+    // regen: 予算が1回復するまでの秒数（業務ゲージが100のとき）。ゲームバランスはまずここで調整する
     levels: [
-      { edge: 1.6, warn: 5, start: 35, gap: 22, minGap: 10, note: "慣らしのステージ。敵はゆっくり進み、予兆もかなり早めに出る。" },
-      { edge: 1.3, warn: 3, start: 25, gap: 16, minGap: 7, note: "敵が少し速くなり、トラブルも増えてくる。" },
-      { edge: 1.1, warn: 1, start: 20, gap: 13, minGap: 5, note: "予兆から敵が来るまでの時間が短くなる。" },
-      { edge: 0.95, warn: 0, start: 15, gap: 11, minGap: 4, note: "敵が速く、トラブルが次々にやって来る。" },
-      { edge: 0.8, warn: -1, start: 15, gap: 9, minGap: 3.5, note: "いちばん危険。休むひまはない。" }
+      { edge: 1.6, regen: 3, warn: 5, start: 35, gap: 22, minGap: 10, note: "慣らしのステージ。敵はゆっくり進み、予兆もかなり早めに出る。" },
+      { edge: 1.3, regen: 3.5, warn: 3, start: 25, gap: 16, minGap: 7, note: "敵が少し速くなり、トラブルも増えてくる。" },
+      { edge: 1.1, regen: 4, warn: 1, start: 20, gap: 13, minGap: 5, note: "予兆から敵が来るまでの時間が短くなる。" },
+      { edge: 0.95, regen: 4.5, warn: 0, start: 15, gap: 11, minGap: 4, note: "敵が速く、トラブルが次々にやって来る。" },
+      { edge: 0.8, regen: 5, warn: -1, start: 15, gap: 9, minGap: 3.5, note: "いちばん危険。休むひまはない。" }
     ]
   },
 
@@ -425,6 +433,9 @@ window.LL_DATA = {
       after: "決まりのおかげで、社外のAIに町の情報を貼り付ける人がいなくなった。" }
   },
 
+  // 予算の説明（tips に足す。game.js が予算が足りなくなったときに出す）
+  budgetTip: { head: "維持費が払えなくなってきた", text: "置いている守りには、10秒ごとに維持費がかかる。払えなくなると、古い守りから外れてしまう。予兆が出ていない場所の守りは外して、予算をためておこう。予算は業務ゲージが高いほど早くたまる。" },
+
   // ダメージなどの数値
   damage: { vault: 20, open: 12, lost: 15, spoof: 15, aiDrip: 6, freeze: 8, encryptRate: 0.25 },
 
@@ -438,7 +449,7 @@ window.LL_DATA = {
     { text: "敵は机、ファイルと進んで、右の金庫（お客さん名簿）にたどり着くと情報が漏れる。敵は待ってくれない。時間とともに進んでくるよ。", wait: "next", focus: "board" },
     { text: "上のゲージを見て。情報ゲージは、情報が漏れると減る。", wait: "next", focus: "hud" },
     { text: "業務ゲージは、守りを固めすぎて仕事が止まると減っていく。どちらかが0になったら負けだよ。", wait: "next", focus: "hud" },
-    { text: "右上の予算は、時間とともにたまる。守りを置くと予算を使うよ。", wait: "next", focus: "hud" },
+    { text: "右上の予算は、時間とともにたまる。守りを置くと予算を使うよ。本番では、置いている守りに10秒ごとの維持費もかかるから、必要なときに必要な場所だけ守るのがコツ。", wait: "next", focus: "hud" },
     { text: "右の「予兆」を見て。予約サイトに、合鍵を持った敵が来そうだ。「扉を閉める」を選んで、マップの「予約サイト」をタップしてみて。", wait: "place:door", only: ["door"] },
     { text: "扉を閉めると、そこからは入れない。でも予約サイトの仕事も止まるから、業務ゲージが少しずつ減っていくよ。時間を動かすから、敵がどうなるか見ていて。", wait: "block" },
     { text: "合鍵の敵を止めた！次の予兆を見て。今度の敵は最初から中にいる「見えない敵」だ。扉では止まらないよ。「見張りを置く」を選んで「店員さんの机」に置いてみて。", wait: "place:watch", only: ["watch"] },
