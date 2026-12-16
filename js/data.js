@@ -45,25 +45,25 @@ window.LL_DATA = {
       desc: "入口のひびを消し、30秒の間ひびができなくなる。",
       term: "ソフトの更新（パッチ）", ult: "zeroday" },
     { id: "watch", name: "見張りを置く", target: ["desk", "shared", "vault"], cost: 2, upkeep: 0,
-      desc: "その部屋に潜んでいる敵を見つけて追い出す。",
+      desc: "その部屋に潜んでいる敵を見つけて追い出す。凍らされた部屋は元に戻せない。",
       term: "ログ監視", ult: "soc" },
     { id: "split", name: "部屋を分ける", target: ["desk", "shared"], cost: 2, upkeep: 2,
       desc: "その部屋から奥へ進む敵の速さが半分になる。",
       term: "アクセス権の最小化", ult: "zerotrust" },
     { id: "encrypt", name: "中身を隠す", target: ["vault"], cost: 2, upkeep: 1,
-      desc: "金庫の情報が持ち出されても、ほとんど読めなくなる。",
+      desc: "金庫の情報が持ち出されたり、端末ごとなくしたりしても、ほとんど読めなくなる。",
       term: "暗号化", ult: "encrypt" },
     { id: "backup", name: "控えをとる", target: ["global"], cost: 2, upkeep: 0,
-      desc: "凍らされた部屋をすぐに元に戻せる。",
+      desc: "データの控えを別の場所にとっておく。部屋を凍らされても、すぐに元に戻せる。",
       term: "バックアップ", ult: "restore" },
     { id: "patrol", name: "見回る", target: ["shared"], cost: 1, upkeep: 0,
       desc: "開けっぱなしの共有リンクを見つけて閉じる。",
       term: "設定の見直し" },
     { id: "train", name: "練習する", target: ["desk"], cost: 1, once: 5, duration: 30,
-      desc: "30秒の間、社員がだましにかかりにくくなる。練習中は仕事が少し止まる。",
+      desc: "30秒の間、その机の社員がだましのメールにかからなくなる。練習中は仕事が少し止まる。",
       term: "セキュリティ訓練" },
     { id: "test", name: "外から試す", target: ["global"], cost: 1, once: 0, duration: 20,
-      desc: "20秒の間、この先20秒に来る敵の名前と入口をすべて予告する。",
+      desc: "攻撃する側の目線で自分の町を試し、弱いところを先に見つける。20秒の間、どの入口がどの敵に狙われるかがわかる。",
       term: "侵入テスト", ult: "blackbox" },
     { id: "carry", name: "持ち出しを決める", target: ["global"], cost: 1, upkeep: 1,
       desc: "大事な情報を端末に入れて持ち歩かない決まりを作る。",
@@ -85,7 +85,7 @@ window.LL_DATA = {
       desc: "すべてのひびを消し、45秒の間ひびができなくなる。",
       real: "弱点が見つかったらすぐ更新することで、攻撃に使われる前に穴をふさげます。" },
     soc: { name: "SOC（セキュリティ監視センター）", sec: 0,
-      desc: "マップ上のすべての敵を見つけて追い出す。",
+      desc: "マップ上に潜んでいる敵をすべて見つけて追い出す。凍らされた部屋は元に戻せない。",
       real: "SOCは、会社全体の記録を一か所で見張り、異常をすぐに見つけるチームです。" },
     zerotrust: { name: "ゼロトラスト", sec: 25,
       desc: "25秒の間、すべての敵の速さが半分になる。",
@@ -97,7 +97,7 @@ window.LL_DATA = {
       desc: "凍らされた部屋をすべて元に戻し、人質を取る敵を追い出す。",
       real: "別の場所に控えがあれば、身代金を払わずに元に戻せます。" },
     blackbox: { name: "ブラックボックステスト", sec: 25,
-      desc: "25秒の間、敵がどこから来るかをすべて予告し、ひびも消す。",
+      desc: "弱いところを洗い出してひびをすべてふさぎ、25秒の間、どの入口がどの敵に狙われるかがわかる。",
       real: "中身を見ずに攻撃者と同じ目線で試し、弱点を先に見つけるテストです。" },
     deepfake: { name: "ディープフェイク検知", sec: 999,
       desc: "このステージの間、なりすましの依頼をすべて自動で見破る。",
@@ -170,12 +170,15 @@ window.LL_DATA = {
   // nodes: マップの場所（x,y は 0〜100 の位置）
   // path: 敵が奥へ進む順番（机 → 共有 → 金庫）
   // time: ステージの長さ（秒） / crackEvery: ひびができる間隔（秒）
+  // unlock: このステージから使えるようになる守り（前のステージの分はそのまま使える）
+  // briefing: ステージの前の説明に添える一言
   // spawns: time: 何秒後に来るか / enemy / at: 入口 / hint: 予兆
   // town: 「その後の町」の文章（守り切れた / 少し漏れた / たくさん漏れた）
   stages: [
     {
       id: "tutorial", name: "見習い初日：町のパン屋さん", place: "町のパン屋さん", time: 25, tutorial: true,
       intro: "ミナトハラの町で一番古いパン屋さん。予約のお客さん名簿を守ろう。",
+      unlock: ["door", "watch"],
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 30 },
         { id: "web", name: "予約サイト", kind: "entrance", x: 10, y: 70 },
@@ -197,6 +200,8 @@ window.LL_DATA = {
     {
       id: "shop", name: "ステージ1：町のネットショップ", place: "町のネットショップ", time: 75,
       intro: "町の特産品を売るネットショップ。会員の名前、住所、パスワードが狙われている。",
+      unlock: ["mfa", "train"],
+      briefing: "だましのメールは扉では止まらない。人の側の守り「練習する」がカギになる。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
         { id: "web", name: "ログイン画面", kind: "entrance", x: 10, y: 75 },
@@ -222,6 +227,8 @@ window.LL_DATA = {
     {
       id: "school", name: "ステージ2：ミナトハラ小学校", place: "ミナトハラ小学校", time: 75,
       intro: "子どもたちの名簿や写真を扱う小学校。先生たちは忙しく、設定や持ち物の確認が後回しになりがち。",
+      unlock: ["patrol", "carry", "encrypt"],
+      briefing: "この学校の敵は外から攻めてこない。設定のミスやうっかりから情報がこぼれる。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 30 },
         { id: "desk", name: "職員室のPC", kind: "desk", x: 38, y: 50 },
@@ -248,6 +255,8 @@ window.LL_DATA = {
     {
       id: "delivery", name: "ステージ3：配送センター", place: "配送センター", time: 75, crackEvery: 20,
       intro: "町中の荷物を届ける配送センター。古い配送システムの更新が後回しになっている。",
+      unlock: ["patch", "backup", "test"],
+      briefing: "入口には時間とともに「ひび」ができる。ひびを放っておくと、そこから入り込まれる。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
         { id: "web", name: "配送システム", kind: "entrance", x: 10, y: 75 },
@@ -272,6 +281,8 @@ window.LL_DATA = {
     {
       id: "hospital", name: "ステージ4：町の病院", place: "町の病院", time: 70,
       intro: "町の人の病気や薬の記録（カルテ）を守る病院。中で働く人の動きにも目を配ろう。",
+      unlock: ["split"],
+      briefing: "なりすましの依頼が来たら「別の方法で確かめる」を選ぼう。急かされても、すぐに送ってはいけない。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
         { id: "phone", name: "電話", kind: "entrance", x: 10, y: 75 },
@@ -296,6 +307,8 @@ window.LL_DATA = {
     {
       id: "townhall", name: "ステージ5：町役場（ボス）", place: "町役場", time: 90, boss: "mirage",
       intro: "町民全員の情報を持つ町役場。2026年型の敵、ミラージュが現れた。",
+      unlock: ["airule"],
+      briefing: "ボスのミラージュは、確かめるたびに幻が弱まる。社外のAIへの出口は「AIの使い方を決める」で閉じよう。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 20 },
         { id: "web", name: "町のサイト", kind: "entrance", x: 10, y: 50 },
