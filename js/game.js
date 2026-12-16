@@ -24,6 +24,7 @@ const store = {
 const CFG = Object.assign({ speed: 1, diff: "normal", tutorial: "auto", scan: true }, store.get("settings", {}));
 const DIFF = { easy: { warn: 12, edge: 1.4, name: "やさしい" }, normal: { warn: R.warnSec, edge: 1, name: "ふつう" }, hard: { warn: 5, edge: 0.75, name: "むずかしい" } };
 const book = new Set(store.get("book", []));
+const best = store.get("best", {}); // ステージごとの自己ベスト { id: { score, rank } }
 const cleared = new Set(store.get("cleared", []));
 // ステージの危険度（rules.levels）。ステージが進むほど敵が速く、予兆が遅く、トラブルの間隔が短くなる
 const levelOf = st => (R.levels && R.levels[(st.level || 1) - 1]) || { edge: 1, warn: 0, gap: R.escalate.gap, minGap: R.escalate.minGap };
@@ -330,6 +331,13 @@ function showBrief() {
     <small style="align-self:center;opacity:.7">${brief.i + 1} / ${n}　クリック・Enter・タップで進む</small></div>`;
   modal(`<div id="bPage">${brief.pages[brief.i]}</div>${row}`);
   $("bPage").querySelectorAll("h3,h4,p,li,.town").forEach((el, k) => pop(el, Math.min(k, 8) * 90));
+  // スコアの数字を 0 から数え上げる
+  $("bPage").querySelectorAll("[data-score]").forEach(el => {
+    const to = +el.dataset.score, t0 = performance.now();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const step = now => { const p = Math.min(1, (now - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString(); if (p < 1 && el.isConnected) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
   const ok = $("mbox").querySelector(".row button.ok"); if (ok) ok.focus();
   if (last && brief.bind) { brief.bind(); return; }
   $("bGo").onclick = ev => { ev.stopPropagation(); briefNext(); };
@@ -641,6 +649,19 @@ function fixFor(key) {
   return acts.join("、") || "守りを重ねる";
 }
 
+// クリア時のスコアとランク（配点は data.js の score / ranks）
+function scoreOf(nBlock, nBad) {
+  const W = D.score, clamp = v => Math.max(0, Math.min(1, v));
+  const parts = [
+    { label: "止めた割合", v: Math.round(W.block * (nBlock + nBad ? nBlock / (nBlock + nBad) : 1)), max: W.block },
+    { label: "守れた情報", v: Math.round(W.info * clamp(1 - S.leaked / R.info)), max: W.info },
+    { label: "残った業務ゲージ", v: Math.round(W.work * clamp(S.work / R.work)), max: W.work },
+    { label: "予算のやりくり", v: Math.max(0, W.budget - W.dropCut * S.dropped), max: W.budget }
+  ];
+  const total = parts.reduce((a, p) => a + p.v, 0);
+  return { parts, total, rank: D.ranks.find(r => total >= r.min) || D.ranks[D.ranks.length - 1] };
+}
+
 function finish() {
   S.over = true;
   const st = S.st, tier = S.leaked === 0 ? "safe" : S.leaked <= 25 ? "small" : "big";
@@ -676,9 +697,18 @@ function finish() {
   keys.forEach(k => { const e = D.enemies[k]; terms.set(e.term, `${e.name}の手口。${e.method}`); });
   S.log.filter(l => l.type === "block" && ACT[l.how] && ACT[l.how].term).forEach(l => terms.set(ACT[l.how].term, `守り「${ACT[l.how].name}」のこと`));
   const next = D.stages[S.idx + 1];
-  const stars = tier === "safe" ? "★★★" : tier === "small" ? "★★☆" : "★☆☆";
+  const nBad = nLeak + keys.reduce((a, k) => a + by[k].frozen, 0);
+  const sc = scoreOf(nBlock, nBad), prev = best[st.id];
+  const isBest = !prev || sc.total > prev.score;
+  if (isBest) { best[st.id] = { score: sc.total, rank: sc.rank.id }; store.set("best", best); }
   const pages = [
-    `<h3>${esc(st.name)} CLEAR</h3><p>${st.time}秒を守り切った！　評価 <b class="term">${stars}</b></p>
+    `<h3>${esc(st.name)} CLEAR</h3><p>${st.time}秒を守り切った！</p>
+     <div class="rankbox rank-${sc.rank.id}"><b class="rank">${sc.rank.id}</b><div><span class="rname">${esc(sc.rank.name)}</span>
+       <span class="rscore">SCORE <b data-score="${sc.total}">${sc.total.toLocaleString()}</b> / 10,000</span>
+       ${isBest && prev ? `<span class="rbest">自己ベスト更新！（前回 ${prev.score.toLocaleString()}・${prev.rank}）</span>` : prev ? `<span class="rprev">自己ベスト ${prev.score.toLocaleString()}・${prev.rank}</span>` : ""}</div></div>
+     <p class="rtext">${esc(sc.rank.text)}</p>
+     <ul class="rparts">${sc.parts.map(p => `<li><b>${esc(p.label)}</b><span>${p.v.toLocaleString()} / ${p.max.toLocaleString()}</span></li>`).join("")}</ul>`,
+    `<h4>このステージの記録</h4>
      <ul><li>止めた・追い出した：<b>${nBlock}</b>回</li><li>漏れた：<b>${nLeak}</b>回（情報 -${S.leaked}）</li><li>残りの業務ゲージ：<b>${Math.max(0, Math.round(S.work))}</b></li>
      <li>維持費に使った予算：<b>${S.feePaid}</b>${S.dropped ? `（払えずに外れた守り ${S.dropped}）` : ""}</li>
      <li>残った予算：<b>${S.budget}</b>${next && carrySave.n ? `（次のステージへ ${carrySave.n} 持ち越し）` : ""}</li></ul>`,
@@ -1110,7 +1140,7 @@ function back(fn) { return `<div class="row"><button id="mBack">もどる</butto
 function selectStage() {
   modal(`<h3>ステージをえらぶ</h3><div class="list">${D.stages.map((st, i) => {
     const open = i === 0 || cleared.has(D.stages[i - 1].id) || cleared.has(st.id);
-    return `<button data-s="${i}" ${open ? "" : "disabled"}>${esc(st.name)}<span>${cleared.has(st.id) ? "CLEAR" : open ? st.time + "秒" : "LOCKED"}</span></button>`;
+    return `<button data-s="${i}" ${open ? "" : "disabled"}>${esc(st.name)}<span>${cleared.has(st.id) ? (best[st.id] ? `CLEAR・${best[st.id].rank}` : "CLEAR") : open ? st.time + "秒" : "LOCKED"}</span></button>`;
   }).join("")}</div>${back()}`);
   $("mbox").querySelectorAll("[data-s]").forEach(b => (b.onclick = () => newStage(+b.dataset.s)));
   $("mBack").onclick = closeModal;
