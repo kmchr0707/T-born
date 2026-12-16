@@ -129,3 +129,31 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .flow{animation:flow 1.6s linear infinite}
 @keyframes flow{to{stroke-dashoffset:-48}}
 @media(prefers-reduced-motion:reduce){.flow,.req,.cutin.go,.board.hit{animation:none}.bar i{transition:none}}
+
+/* 守りの対応表 */
+.guide-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.guide-head h2{margin:0}
+.guide-head button{background:#0c2626;color:var(--lock);border:1px solid var(--lock);padding:8px 12px;min-height:44px;font-weight:bold}
+#guide{width:min(640px,94vw);max-height:86vh;padding:0 16px 16px;background:var(--panel);color:var(--ink);border:1px solid var(--lock);overscroll-behavior:contain}
+#guide::backdrop{background:#020709ed}
+#guide .guide-head{position:sticky;top:0;background:var(--panel);padding:12px 0;border-bottom:1px solid var(--line)}
+#guide h2{font-size:17px}
+#guide p{color:#a1bdb9;font-size:13px}
+#guide dl{display:grid;grid-template-columns:32% 1fr;margin:0;font-size:14px;line-height:1.6}
+#guide dt,#guide dd{margin:0;padding:12px 6px;border-top:1px solid var(--line)}
+#guide dt{color:var(--gold);font-weight:bold}
+#guide strong{display:block;color:var(--cy)}
+@media(max-width:480px){
+  #guide dl{display:block}
+  #guide dd{border:0;padding-top:0}
+  #guide dt{padding-bottom:2px}
+}
+
+/* 流出元から出口への方向を示す */
+#routeNotice:not(:empty){padding:8px 12px;border-left:4px solid var(--leak);background:#34101d;color:#fff0ee;font:bold 14px/1.6 var(--mono)}
+#map .trace{pointer-events:none;fill:none;stroke:#ff7187;stroke-width:7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px #ff174d)}
+#map .affected{filter:drop-shadow(0 0 8px #ff3459)}
+#map .affected rect:first-of-type{stroke:#ff7187;stroke-width:4}
+
+body:has(#guide[open]) #mbox{display:none}
+#map .affected rect:first-of-type{stroke-opacity:1}
