@@ -53,7 +53,7 @@ function newStage(idx) {
     cracks: new Set(), enemies: [], frozen: new Set(), active: {}, skill: {},
     log: [], leaked: 0, done: new Set(), reqs: [], over: false, sel: null,
     bossHp: st.boss ? D.enemies[st.boss].hp : 0, aiAcc: 0, aiBlocked: false,
-    tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
+    avail: unlockedUpTo(idx), tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
   };
   st.nodes.forEach(n => (S.placed[n.id] = []));
   if (st.crackEvery) addCracks();
@@ -63,6 +63,33 @@ function newStage(idx) {
   $("title").hidden = true; $("game").hidden = false;
   showTut();
   drawMap(); renderSide();
+  if (!st.tutorial) stageBriefing(idx);
+}
+
+// そのステージまでに解放された守り（ステージの unlock を前から順に足していく）
+function unlockedUpTo(idx) {
+  const set = new Set();
+  D.stages.slice(0, idx + 1).forEach(st => (st.unlock || []).forEach(a => set.add(a)));
+  return set;
+}
+const avail = () => D.actions.filter(a => S.avail.has(a.id));
+
+// ステージの前に、新しく出る敵と新しく使える守りを説明する
+function stageBriefing(idx) {
+  const st = D.stages[idx];
+  const prevEnemies = new Set();
+  D.stages.slice(0, idx).forEach(s => { s.spawns.forEach(sp => prevEnemies.add(sp.enemy)); if (s.boss) prevEnemies.add(s.boss); });
+  const foes = [...new Set(st.spawns.map(sp => sp.enemy).concat(st.boss ? [st.boss] : []))].filter(k => !prevEnemies.has(k));
+  const acts = (st.unlock || []).map(id => ACT[id]).filter(Boolean);
+  const counters = id => Object.entries(D.enemies).filter(([, e]) => e.block && e.block[id]).map(([, e]) => e.name);
+  const li = (t, d, x) => `<li><b>${esc(t)}</b>：${esc(d)}${x ? `<span class="term">${esc(x)}</span>` : ""}</li>`;
+  let html = `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}　${st.time}秒間、守り切れば勝利。</p>`;
+  if (foes.length) html += `<h4>新しく現れる敵</h4><ul>${foes.map(k => li(D.enemies[k].name, D.enemies[k].method)).join("")}</ul>`;
+  if (acts.length) html += `<h4>新しく使える守り</h4><ul>${acts.map(a => { const c = counters(a.id); return li(a.name, a.desc, c.length ? "よく効く相手：" + c.join("、") : ""); }).join("")}</ul>`;
+  if (st.briefing) html += `<p>${esc(st.briefing)}</p>`;
+  html += `<div class="row"><button class="ok" id="bGo">はじめる</button></div>`;
+  modal(html);
+  $("bGo").onclick = closeModal;
 }
 
 const node = id => S.st.nodes.find(n => n.id === id);
@@ -132,7 +159,7 @@ function spawn(sp) {
       if (S.globals.has("backup")) return blocked(key, "backup");
       S.frozen.add(first);
       S.enemies.push({ uid: ++uid, key, i: 0, p: 0, hidden: false, ransom: true });
-      S.mapDirty = true; addLog("leak", `${e.name}：${e.win}`, e.term); flash(); return;
+      S.mapDirty = true; addLog("enter", `${e.name}：${e.win}`, e.term); flash(); return;
     }
     case "insider":
       mk(true); if (!has(first, "watch")) addLog("enter", `${e.name}：誰かが中で怪しい動きをしている気配がする。`, e.term); return;
@@ -144,7 +171,7 @@ function spawn(sp) {
       if (vaultRate() < 1) { blocked(key, "encrypt"); if (vaultRate() > 0) leak(D.damage.lost * vaultRate(), key, "読めない部分が多かったが、少しだけ情報が読まれた。"); return; }
       return leak(D.damage.lost, key);
     case "spoof":
-      if (on("deepfake")) { blocked(key, "verify"); if (S.st.boss) S.bossHp = Math.max(0, S.bossHp - 1); return; }
+      if (on("deepfake") || (S.st.boss && S.bossHp === 0)) { blocked(key, "verify"); bossHit(); return; }
       S.reqs.push({ id: ++uid, sp, until: S.t + R.replySec }); S.dirty = true; return;
   }
 }
@@ -165,7 +192,7 @@ function tick(dt) {
   });
   S.enemies = S.enemies.filter(en => {
     const n = where(en);
-    if (has(n, "watch")) { blocked(en.key, "watch"); if (en.ransom) S.frozen.delete(n); S.mapDirty = true; return false; }
+    if (!en.ransom && has(n, "watch")) { blocked(en.key, "watch"); S.mapDirty = true; return false; }
     return true;
   });
   S.enemies = S.enemies.filter(en => {
@@ -205,11 +232,18 @@ function answer(id, verify, timeout) {
   const boss = !!S.st.boss;
   if (verify) {
     S.work -= 2; blocked(q.sp.enemy, "verify");
-    if (boss) { S.bossHp = Math.max(0, S.bossHp - 1); addLog("info", `ミラージュの幻が弱まった（残り ${S.bossHp}）。`); }
+    if (boss) bossHit();
   } else {
     leak(D.damage.spoof, q.sp.enemy, (timeout ? "急かされて返事が遅れ、言われるままに送ってしまった。" : "") + (boss ? "町長そっくりの偽動画を信じて、住民リストを送ってしまった。" : D.enemies[q.sp.enemy].win));
   }
   S.dirty = true;
+}
+
+function bossHit() {
+  if (!S.st.boss || S.bossHp === 0) return;
+  S.bossHp--;
+  const b = D.enemies[S.st.boss].name;
+  addLog("info", S.bossHp > 0 ? `${b}の幻が弱まった（残り ${S.bossHp}）。` : `${b}の幻が消えた！町の人が「確かめる」習慣を覚え、もう偽の依頼にはだまされない。`);
 }
 
 function gameOver() {
@@ -266,7 +300,7 @@ function clickNode(id) {
   S.sel = null; S.mapDirty = S.dirty = true; showTut();
 }
 function clickAction(id) {
-  if (S.over) return;
+  if (S.over || !S.avail.has(id)) return;
   const a = ACT[id];
   if (a.target[0] === "global") {
     if (a.once !== undefined) {
@@ -285,7 +319,7 @@ function useUlt(src) {
   S.skill[src] = 0; book.add(u); store.set("book", [...book]);
   if (U.sec) S.active[u] = S.t + U.sec;
   if (u === "zeroday" || u === "blackbox") S.cracks.clear();
-  if (u === "soc") { S.enemies.forEach(en => blocked(en.key, "soc", "soc")); S.enemies = []; S.frozen.clear(); }
+  if (u === "soc") { S.enemies.filter(en => !en.ransom).forEach(en => blocked(en.key, "soc", "soc")); S.enemies = S.enemies.filter(en => en.ransom); }
   if (u === "restore") { S.enemies.filter(en => en.ransom).forEach(en => blocked(en.key, "backup", "restore")); S.enemies = S.enemies.filter(en => !en.ransom); S.frozen.clear(); }
   if (u === "deepfake") S.reqs.slice().forEach(q => answer(q.id, true));
   addLog("info", `必殺技「${U.name}」発動！${U.desc}`, U.name);
@@ -325,7 +359,7 @@ function renderSide() {
   if (st.boss) h += `<li><small>BOSS・${esc(D.enemies[st.boss].name)}（残り ${S.bossHp}）</small>${S.globals.has("airule") ? "AIへの出口は決まりで閉じている。" : "社員が便利な社外のAIに資料を貼り付けている。10秒ごとに情報が流れ出す。"}</li>`;
   $("hints").innerHTML = h || `<li class="calm">今のところ目立った動きはない。守りを見直すチャンス。</li>`;
   const only = tw && tw.only;
-  $("actions").innerHTML = D.actions.map(a => {
+  $("actions").innerHTML = avail().map(a => {
     const act = a.target[0] === "global" ? S.globals.has(a.id) : anyPlaced(a.id);
     const dis = S.over || (tw && (tw.wait === "next" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
     const cost = `予算${a.cost}` + (a.upkeep ? `・業務-${a.upkeep}/10秒` : a.once ? `・業務-${a.once}` : "");
