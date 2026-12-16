@@ -1266,14 +1266,24 @@ function settings(ret) {
     <fieldset><legend>ゲームの速さ</legend>${radio("speed", [[0.75, "ゆっくり"], [1, "ふつう"], [1.25, "はやい"]])}</fieldset>
     <fieldset><legend>チュートリアルと守りの練習</legend>${radio("tutorial", [["auto", "はじめての時だけ"], ["always", "毎回見る"]])}</fieldset>
     <fieldset><legend>画面の走査線</legend>${radio("scan", [[true, "あり"], [false, "なし"]])}</fieldset>
-  </form><div class="row"><button class="ok" id="mBack">決定</button></div>`);
+  </form>
+  <p style="margin-top:12px"><button id="mReplay">チュートリアルと練習をもう一度見る</button><br><small id="mReplayNote">練習は、はじめてのステージでだけ出ます（このブラウザに記録）。押すと記録を消し、次の「はじめる」からチュートリアル、各ステージの前に練習がまた出ます。</small></p>
+  <div class="row"><button class="ok" id="mBack">決定</button></div>`);
+  $("mReplay").onclick = () => {
+    drilled.clear(); store.set("drilled", []); store.set("replayTutorial", true);
+    $("mReplayNote").textContent = "記録を消しました。次の「はじめる」はチュートリアルから始まり、各ステージの前に練習が出ます。";
+  };
   $("setForm").onchange = ev => {
     const t = ev.target; CFG[t.name] = t.name === "speed" ? +t.value : t.name === "scan" ? t.value === "true" : t.value;
     store.set("settings", CFG); document.body.classList.toggle("scan", CFG.scan);
   };
   $("mBack").onclick = () => (ret ? ret() : closeModal());
 }
-$("tStart").onclick = () => newStage(cleared.has("tutorial") && CFG.tutorial !== "always" ? 1 : 0);
+$("tStart").onclick = () => {
+  const replay = store.get("replayTutorial", false);
+  if (replay) store.set("replayTutorial", false);
+  newStage(cleared.has("tutorial") && CFG.tutorial !== "always" && !replay ? 1 : 0);
+};
 $("tSelect").onclick = selectStage;
 $("tBook").onclick = showBook;
 $("tSettings").onclick = () => settings();
