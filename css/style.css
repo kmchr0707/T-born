@@ -393,3 +393,44 @@ body:has(#guide[open]) #mbox{display:none}
   .game.aiming #map{height:100%;max-height:max(135px,calc(100dvh - 380px))}
   .game.aiming~.tut .tutbox{max-height:74px}
 }
+
+/* 守りと配置先の色・ラベル */
+.place-tags{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px}
+.place-tags>span{
+  padding:1px 4px;border-radius:3px;background:var(--place-color);color:#061018;
+  font:700 11px/1.25 "Noto Sans JP",sans-serif;white-space:nowrap
+}
+#actions button:disabled:has(.place-tags){opacity:.58}
+#actions button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--gold);background:#272110}
+#actions button[aria-pressed=true]::before{content:"▶ ";color:var(--gold);font-size:.8em}
+#actions button:is(.lesson-target,.suggested) .place-tags>span{box-shadow:0 0 0 1px #07111677}
+#map .node .place-name{font:700 15px "Noto Sans JP",sans-serif;fill:var(--place-color);letter-spacing:.04em}
+#map.choosing .node:not(.place-ok,.affected){opacity:.42;cursor:default!important}
+#map.choosing .place-ok:not(.affected)>rect:first-child{
+  stroke:var(--place-color);stroke-width:4;stroke-opacity:1;stroke-dasharray:none;
+  fill:color-mix(in srgb,var(--place-color) 15%,#041016);
+  filter:drop-shadow(0 0 5px var(--place-color))
+}
+#map.choosing .place-ok>path[stroke-width="3"][fill="none"]:nth-child(-n+5){stroke:var(--place-color)}
+#map.choosing .place-ok:hover>rect:first-child{stroke-width:6}
+#placeHint{
+  flex:none;padding:6px 10px;border:1px solid #345363;background:#0e212a;
+  font-size:14px;line-height:1.5;color:#efffff;font-weight:700
+}
+@media(max-width:900px){
+  .game .side>.card:has(#actions){padding-block:5px}
+  .game .side>.card:has(#actions) .guide-head{margin-bottom:3px}
+  .game #openGuide{min-height:34px;padding:3px 10px}
+  .game #actions{grid-auto-columns:minmax(148px,1fr);gap:4px}
+  .game #actions button{padding:3px 6px}
+  #actions .place-tags{margin-top:2px}
+  #placeHint{font-size:12px}
+  #map .node .place-name{font-size:17px}
+}
+#placeHint span{display:inline-block;margin-right:10px}
+#placeHint span:last-child{margin-right:0}
+@media(max-width:900px){
+  #map .node .place-name{font-size:19px}
+  #placeHint span{margin-right:6px}
+}
+#map.choosing .node.place-ok.drop>rect:first-child{stroke:#fff;stroke-width:6;fill:#123b43}

@@ -47,6 +47,7 @@
         <strong id="total">防御成功 0 回</strong>
       </div>
       <div id="routeNotice" role="status"></div>
+      <div id="placeHint" role="status" hidden></div>
       <div class="map-area">
       <svg id="map" viewBox="0 0 1000 560" role="img" aria-label="ネットワークマップ"></svg>
       <svg id="impacts" viewBox="0 0 1000 560" aria-hidden="true"></svg>
@@ -125,10 +126,10 @@
     if (!state || state.over || !byId('modal').hidden) return;
     const list = guide.querySelector('dl');
     list.replaceChildren();
-    function row(name, place, effect) {
+    function row(action, place, effect) {
       const term = document.createElement('dt');
       const detail = document.createElement('dd');
-      term.textContent = name;
+      term.append(action.name, placeTags(action));
       const location = document.createElement('strong');
       location.textContent = place;
       detail.append(location, effect);
@@ -139,7 +140,7 @@
       const places = state.st.nodes.filter(n => a.target.includes(n.kind));
       const fee = (data.rules.fees || {})[a.id];
       const price = '（予算' + a.cost + (fee && !state.st.tutorial ? '・維持費' + fee + '/' + data.rules.feeEvery + '秒' : '') + ((data.rules.singleUse || []).includes(a.id) ? '・一度止めると外れる' : '') + '）';
-      row(a.name, a.target.includes('global') ? '全体' : places.map(n => n.name).join(' ／ '), (targets[a.id] || a.desc) + price);
+      row(a, a.target.includes('global') ? '全体' : places.map(n => n.name).join(' ／ '), (targets[a.id] || a.desc) + price);
     }
     // 既存の一時停止判定を利用。ゲームの状態は書き換えない。
     byId('modal').hidden = false;
@@ -424,7 +425,10 @@
       const cost = a.cost - s.budget;
       text = (name ? name + ' ｜ ' : '') + '「' + a.name + '」' +
         (cost > 0 ? 'まで予算があと' + cost + '必要' : global ? 'を押す' :
-        s.sel === action ? 'を点線の場所に設置' : 'を選び、点線の場所に設置');
+        s.sel === action ? 'を＋の場所に設置' : 'を選び、点線の場所に設置');
+      if (s.sel && s.sel !== action && !s.st.tutorial) {
+        text = '予兆へのおすすめ　「' + a.name + '」' + (global || !name ? '' : ' → ' + name);
+      }
     }
     const panel = byId('signal');
     panel.classList.toggle('danger',urgent);
@@ -437,7 +441,7 @@
     if (byId('phase').textContent !== headline) byId('phase').textContent = headline;
     if (byId('advice').textContent !== text) byId('advice').textContent = text;
     for (const button of byId('actions').children) {
-      button.classList.toggle('suggested',!!a && button.dataset.a === action);
+      button.classList.toggle('suggested',!!a && !s.sel && button.dataset.a === action);
     }
     // 新しい推奨が出たときだけ横スクロール。手動で選んでいる間は位置を保つ。
     const strip = byId('actions');
@@ -454,7 +458,7 @@
       }
     }
     for (const node of map.querySelectorAll('.node')) {
-      node.classList.toggle('destination',!!a && !a.target.includes('global') && node.dataset.id === place);
+      node.classList.toggle('destination',!!a && !s.sel && !a.target.includes('global') && node.dataset.id === place);
     }
   }
   // 説明中の注目先。元の台本・選択状態・配置先を読むだけで進行には介入しない。
@@ -572,6 +576,82 @@
       }
     }
   }
+  // ボタン、地図、対応表で同じ種類名と色を使う。
+  const placeNames = { entrance:'入口', desk:'机', shared:'共有', vault:'金庫', exit:'出口', global:'全体・配置不要' };
+  const placeColor = kind => data.nodeKinds[kind]?.color || '#c4d5e2';
+  const byAction = new Map(data.actions.map(a => [a.id,a]));
+  function placeTags(action) {
+    const tags = document.createElement('span');
+    tags.className = 'place-tags';
+    for (const kind of action.target) {
+      const tag = document.createElement('span');
+      tag.textContent = placeNames[kind];
+      tag.style.setProperty('--place-color', placeColor(kind));
+      tags.append(tag);
+    }
+    return tags;
+  }
+
+  function markPlaces() {
+    const s = window.LL_DEBUG.S;
+    if (!s || byId('game').hidden) return;
+    const selected = byAction.get(s.sel);
+    const step = (s.script || data.tutorial)[s.tut];
+    const teaching = !tut.hidden && step?.wait.startsWith('place:');
+    const required = teaching && (step.at || ({'place:door':'web','place:watch':'desk'})[step.wait]);
+    const budgetOK = selected && s.budget >= selected.cost;
+    const waiting = selected && cooling(s,selected.id) > 0;
+    const options = [];
+    for (const button of strip.querySelectorAll('button[data-a]')) {
+      if (button.querySelector('.place-tags')) continue;
+      const a = byAction.get(button.dataset.a);
+      button.append(placeTags(a));
+      const global = a.target.includes('global');
+      const names = s.st.nodes.filter(n => a.target.includes(n.kind)).map(n => n.name);
+      button.title += global ? ' ／ 場所を選ばず全体に適用' : ' ／ 配置先：' + names.join('・');
+      if (!global) button.setAttribute('aria-pressed',String(s.sel === a.id));
+    }
+    for (const n of s.st.nodes) {
+      const el = nodeFor(n.id);
+      if (!el) continue;
+      const kind = placeNames[n.kind];
+      const match = selected?.target.includes(n.kind) && (!required || required === n.id);
+      const placed = match && s.placed[n.id]?.includes(selected.id);
+      const allowed = match && !placed && budgetOK && !waiting;
+      if (allowed) options.push(n);
+      el.style.setProperty('--place-color',placeColor(n.kind));
+      const caption = el.querySelector('text');
+      const state = allowed ? ' ＋' : placed ? ' 設置済' : '';
+      if (caption) {
+        const text = kind + state;
+        if (caption.textContent !== text) caption.textContent = text;
+        caption.classList.add('place-name');
+      }
+      el.classList.toggle('place-ok',!!allowed);
+      el.setAttribute('aria-label',kind + '・' + n.name + (allowed ? '、配置可能' : placed ? '、設置済み' : ''));
+    }
+    map.classList.toggle('choosing',!!selected && !teaching && options.length > 0);
+    const panel = byId('placeHint');
+    panel.hidden = !selected || teaching;
+    if (panel.hidden) return;
+    const note = !budgetOK ? '予算があと' + (selected.cost - s.budget) + '必要' :
+      waiting ? 'クールタイム中' : options.length ? '' : '対象の場所はすべて設置済み';
+    const signature = [selected.id,note,...options.map(n => n.name)].join('|');
+    if (panel.dataset.signature === signature) return;
+    panel.dataset.signature = signature;
+    panel.replaceChildren(selected.name + '　' + note);
+    for (const n of options) {
+      const item = document.createElement('span');
+      item.style.color = placeColor(n.kind);
+      item.textContent = '＋' + n.name;
+      panel.append(item);
+    }
+  }
+  // 本体がボタンやSVGを作り直したときも、表示だけを更新する。
+  const placementObserver = new MutationObserver(markPlaces);
+  placementObserver.observe(strip,{childList:true});
+  placementObserver.observe(map,{childList:true});
+
   const lessonObserver = new MutationObserver(focusLesson);
   lessonObserver.observe(tut,{attributes:true,attributeFilter:['hidden']});
   lessonObserver.observe(byId('game'),{attributes:true,attributeFilter:['hidden']});
