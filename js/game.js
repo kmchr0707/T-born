@@ -1011,44 +1011,45 @@ function drawApproach(list, reveal, win) {
 }
 // 背景の雲：記号を雲の形に並べたもの。ゆっくり右から左へ流れる
 const CLOUDS = (() => {
-  const SYM = "+*#=~01:";
+  // 雲の形：平らな底の上に、丸いふくらみ（中心 cx, cy・半径 r。単位は文字の高さ）をいくつか重ねる
   const T = [
-    ["       ####           ", "    ##########  ####  ", "  #################### ", " ######################", "######################", " #################### "],
-    ["         ###      ", "   ###  #######   ", "  ##############  ", " ################ ", "##################", "  ##############  "],
-    ["     ####     ", "  ##########  ", " ############ ", "##############", "  ##########  "]
+    [[2.6, -1.1, 1.9], [5.8, -2.4, 2.9], [9.6, -2.1, 2.6], [12.8, -1.1, 1.8]],
+    [[2.2, -0.9, 1.6], [5, -2, 2.4], [8, -1.2, 1.8]],
+    [[2.4, -1, 1.7], [5.4, -2.2, 2.4], [8.6, -2.8, 2.6], [11.8, -1.6, 2], [14.4, -0.8, 1.3]]
   ];
-  // 時刻と場所から決まる乱数（同じ時刻なら同じ文字になる）
+  const CW = 0.6, CH = 1.08; // 1文字の幅と行の高さ（文字の大きさ比）
   const hash = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  // ふちがふくらんだり、しぼんだりして形が少しずつ変わる。中の記号はちらちら入れ替わる
+  // ふくらみの大きさがそれぞれ別のリズムで変わり、輪郭がもこもこ動く
   const render = (c, t) => {
-    const m = T[c.k], at = (x, y) => (m[y] && m[y][x] === "#"), step = Math.floor(t * 4);
+    const Z = 2.2; // 細かい文字で描くため、形を拡大する
+    const bumps = T[c.k].map(([cx, cy, r], i) => [cx * Z, (cy - Math.sin(t * c.breath * 0.7 + i * 2.1 + c.ph) * 0.25) * Z, r * Z * (1 + 0.1 * Math.sin(t * c.breath + i * 1.7 + c.ph))]);
+    const W = Math.ceil(Math.max(...bumps.map(b => b[0] + b[2])) / CW) + 2, H = Math.ceil(Math.max(...bumps.map(b => b[2] - b[1])) / CH) + 1;
+    const inC = (x, y) => { const px = x * CW, py = y * CH; return bumps.some(([cx, cy, r]) => (px - cx) ** 2 + (py - cy) ** 2 <= r * r); };
+    // 底の行は、すぐ上の行の左端から右端までをつなげて平らにする
+    let lo = W, hi = -1; for (let x = 0; x < W; x++) if (inC(x, -1)) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    const at = (x, y) => y > 0 ? false : y === 0 ? x >= lo && x <= hi : inC(x, y);
+    const step = Math.floor(t * 2), RAMP = " .:-=+*#%@";
+    // 中心ほど濃い記号、ふちは薄い記号でぼかす。下の方は影で少し薄くする
+    const depth = (x, y) => { const px = x * CW, py = y * CH; let d = 0; bumps.forEach(([cx, cy, r]) => { d = Math.max(d, 1 - Math.hypot(px - cx, py - cy) / r); }); return d; };
     let out = "";
-    for (let y = -1; y <= m.length; y++) {
+    for (let y = -H; y <= 0; y++) {
       let line = "";
-      const w = Math.max(...m.map(r => r.length)) + 2;
-      for (let x = -1; x < w; x++) {
-        const inside = at(x, y);
-        const near = !inside && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1));
-        const puff = Math.sin(t * c.breath + x * 0.55 + y * 1.3 + c.ph) > 0.35; // ふくらむところ
-        if (inside) {
-          const edge = !at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1);
-          const shrink = edge && Math.sin(t * c.breath + x * 0.7 - y + c.ph) < -0.55; // しぼむところ
-          if (shrink) { line += " "; continue; }
-          const flick = hash(x, y, step + c.ph * 10);
-          line += edge ? ".:'"[Math.floor(flick * 3)] : SYM[Math.floor(flick * SYM.length)];
-        } else if (near && puff) line += "·.'"[Math.floor(hash(x, y, step) * 3)];
-        else line += " ";
+      for (let x = 0; x < W; x++) {
+        let d = y === 0 ? (at(x, 0) ? Math.max(depth(x, 0), 0.12) : 0) : depth(x, y);
+        if (d <= 0) { line += " "; continue; }
+        d = Math.min(1, d * 1.5) * (0.5 + 0.5 * Math.min(1, -y / 4)) + (hash(x, y, step + c.ph * 7) - 0.5) * 0.08;
+        line += RAMP[Math.max(1, Math.min(RAMP.length - 1, Math.round(d * (RAMP.length - 1))))];
       }
-      out += `<tspan x="0" dy="${13 * c.sc}">${line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</tspan>`;
+      out += `<tspan x="0" dy="${7.6 * c.sc}">${line}</tspan>`;
     }
-    return `<text font-family="${MONO}" font-size="${12 * c.sc}" fill="#7fdcff" xml:space="preserve">${out}</text>`;
+    return `<text font-family="${MONO}" font-size="${7 * c.sc}" fill="#9fe6ff" xml:space="preserve">${out}</text>`;
   };
   const list = [
-    { k: 0, sc: 1.1, y: 26, v: 9, x0: 120, op: .3, bob: 7, bs: .5, breath: 1.3, ph: 0 },
-    { k: 1, sc: 1.4, y: 150, v: 5, x0: 640, op: .2, bob: 10, bs: .3, breath: .9, ph: 2 },
-    { k: 2, sc: 1, y: 300, v: 7, x0: 380, op: .22, bob: 6, bs: .7, breath: 1.6, ph: 4 },
-    { k: 1, sc: 1.1, y: 380, v: 11, x0: 900, op: .26, bob: 8, bs: .45, breath: 1.1, ph: 1 },
-    { k: 0, sc: .9, y: 470, v: 4, x0: 60, op: .18, bob: 5, bs: .6, breath: 1.4, ph: 3 }
+    { k: 0, sc: 1.1, y: 26, v: 9, x0: 120, op: .42, bob: 7, bs: .5, breath: 1.3, ph: 0 },
+    { k: 1, sc: 1.4, y: 150, v: 5, x0: 640, op: .3, bob: 10, bs: .3, breath: .9, ph: 2 },
+    { k: 2, sc: 1, y: 300, v: 7, x0: 380, op: .34, bob: 6, bs: .7, breath: 1.6, ph: 4 },
+    { k: 1, sc: 1.1, y: 380, v: 11, x0: 900, op: .38, bob: 8, bs: .45, breath: 1.1, ph: 1 },
+    { k: 0, sc: .9, y: 470, v: 4, x0: 60, op: .28, bob: 5, bs: .6, breath: 1.4, ph: 3 }
   ];
   list.forEach(c => (c.art = render(c, 0)));
   list.render = render;
