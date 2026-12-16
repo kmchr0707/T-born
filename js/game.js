@@ -71,7 +71,7 @@ function newStage(idx) {
     cracks: new Set(), enemies: [], frozen: new Set(), active: {}, skill: {},
     log: [], leaked: 0, done: new Set(), reqs: [], over: false, sel: null,
     bossHp: st.boss ? D.enemies[st.boss].hp : 0, aiAcc: 0, aiBlocked: false,
-    avail: unlockedUpTo(idx), introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
+    avail: unlockedUpTo(idx), results: {}, readyAt: {}, introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
   };
   st.nodes.forEach(n => (S.placed[n.id] = []));
   if (st.crackEvery) addCracks();
@@ -204,11 +204,11 @@ function stageBriefing(idx) {
 // 予兆が初めて出た瞬間：ゲームを止めて、その敵と、効く新しい守りを説明する
 function introCheck() {
   if (S.st.tutorial || brief || !$("modal").hidden) return;
-  if (upcoming().list.length >= 3) teach("crowd", "test", "予兆が重なったときの守り");
+  if (upcoming().pending.length >= 3) teach("crowd", "test", "予兆が重なったときの守り");
   if (S.work < 40) tip("lowWork");
   if (S.queue.length) { brief = { pages: S.queue.shift(), i: 0 }; showBrief(); return; }
   const seen = seenBefore(S.idx);
-  for (const x of upcoming().list) {
+  for (const x of upcoming().pending) {
     const key = x.s.enemy;
     if (S.introduced.has(key)) continue;
     S.introduced.add(key);
@@ -349,7 +349,15 @@ const where = en => S.st.path[en.p < 0.5 ? en.i : Math.min(en.i + 1, S.st.path.l
 function tick(dt) {
   const st = S.st;
   S.t += dt;
-  S.spawns.forEach((sp, k) => { if (!S.done.has(k) && S.t >= sp.time) { S.done.add(k); spawn(sp); } });
+  S.spawns.forEach((sp, k) => {
+    if (S.done.has(k) || S.t < sp.time) return;
+    S.done.add(k);
+    const n0 = S.log.length, q0 = S.reqs.length;
+    spawn(sp);
+    const types = S.log.slice(n0).map(l => l.type);
+    const res = S.reqs.length > q0 ? "call" : types.includes("leak") ? "leak" : types.includes("enter") ? "enter" : types.includes("block") ? "block" : "enter";
+    S.results[k] = { res, t: S.t };
+  });
   const end = st.path.length - 1;
   S.enemies.forEach(en => {
     if (en.ransom || en.i >= end) return;
@@ -576,18 +584,49 @@ const paused = () => { const t = curTut(); return S.over || S.userPause || !$("m
 function modal(html) { $("mbox").innerHTML = html; $("modal").hidden = false; const b = $("mbox").querySelector("button"); if (b) b.focus(); }
 function closeModal() { $("modal").hidden = true; }
 
+// 今のままで、その敵を止められるか（敵が来る前に「対応済み」と表示するため）
+function ready(sp) {
+  const e = D.enemies[sp.enemy], at = sp.at, first = S.st.path[0];
+  const gate = on("firewall") || has(at, "door");
+  switch (e.kind) {
+    case "bait": return on("firewall") || (S.timers.train[first] || 0) > sp.time;
+    case "key": return gate || on("mfa") || has(at, "mfa");
+    case "crack": return gate || (!S.cracks.has(at) && ((S.timers.patch[at] || 0) > sp.time || on("zeroday") || on("blackbox") || !S.st.crackEvery));
+    case "ransom": return gate || S.globals.has("backup") || (!S.cracks.has(at) && ((S.timers.patch[at] || 0) > sp.time || !S.st.crackEvery));
+    case "insider": return has(first, "watch");
+    case "open": return has("shared", "patrol");
+    case "lost": return S.globals.has("carry") || on("encrypt");
+    case "spoof": return on("deepfake") || (S.st.boss && S.bossHp === 0);
+  }
+  return false;
+}
+const SHOW = 3; // 対応済み・結果を残す秒数
 function upcoming() {
   const reveal = (S.timers.test || 0) > S.t || on("blackbox");
   const win = reveal ? 20 : warnSec();
   S.tags = S.tags || {}; S.tagN = S.tagN || 0;
   const list = [];
   S.spawns.forEach((s, k) => {
-    if (S.done.has(k) || s.time - S.t > win) return;
+    let state;
+    if (S.done.has(k)) {
+      const r = S.results[k];
+      if (!r || S.t - r.t > SHOW || !S.tags[k]) return;
+      if (S.readyAt[k] !== undefined && r.t - S.readyAt[k] > SHOW) return; // 対応済みで消したものは、もう出さない
+      state = r.res;
+    } else {
+      if (s.time - S.t > win) return;
+      if (ready(s)) {
+        if (S.readyAt[k] === undefined) S.readyAt[k] = S.t;
+        if (S.t - S.readyAt[k] > SHOW) return; // 対応済みのまま数秒たったら、時間を待たずに消す
+        state = "ready";
+      } else { delete S.readyAt[k]; state = "wait"; }
+    }
     if (!S.tags[k]) S.tags[k] = String.fromCharCode(65 + (S.tagN++ % 26));
-    list.push({ s, k, tag: S.tags[k] });
+    list.push({ s, k, tag: S.tags[k], state });
   });
-  list.sort((a, b) => a.s.time - b.s.time);
-  return { list, reveal, win };
+  const rank = { wait: 0, call: 0, ready: 1, leak: 2, enter: 2, block: 2 };
+  list.sort((a, b) => rank[a.state] - rank[b.state] || a.s.time - b.s.time);
+  return { list, pending: list.filter(x => x.state === "wait" || x.state === "ready"), reveal, win };
 }
 
 function renderSide() {
@@ -599,17 +638,27 @@ function renderSide() {
     <div class="row"><button class="warn" data-q="${q.id}" data-v="0">すぐ対応する</button><button class="ok" data-q="${q.id}" data-v="1">別の方法で確かめる</button></div></div>`).join("");
   const { list: hs, reveal, win } = upcoming();
   const MAXH = 4;
+  const LOOK = {
+    wait: { c: "var(--leak)", bg: "" },
+    ready: { c: "var(--lock)", bg: "#062a22", label: "対応済み" },
+    block: { c: "var(--lock)", bg: "#062a22", label: "止めた！" },
+    leak: { c: "var(--leak)", bg: "#3a0a12", label: "漏れた…" },
+    enter: { c: "var(--gold)", bg: "#2a2105", label: "入り込まれた" },
+    call: { c: "var(--gold)", bg: "#2a2105", label: "電話に答えて！" }
+  };
   let h = hs.slice(0, MAXH).map(x => {
-    const left = Math.max(0, x.s.time - S.t), urgent = left <= 3;
-    return `<li data-k="${x.k}" style="position:relative${urgent ? ";border-left-width:6px" : ""}">
-      <small><b style="display:inline-block;min-width:1.6em;text-align:center;background:var(--leak);color:#1a0509;margin-right:6px">${x.tag}</b>${esc(node(x.s.at).name)}・のこり ${Math.ceil(left)}秒${reveal ? "・" + esc(D.enemies[x.s.enemy].name) : ""}</small>${esc(x.s.hint)}
-      <i style="position:absolute;left:0;bottom:0;height:2px;background:var(--leak);width:${Math.max(0, Math.min(100, left / win * 100))}%"></i></li>`;
+    const L = LOOK[x.state], left = Math.max(0, x.s.time - S.t), urgent = x.state === "wait" && left <= 3;
+    const done = x.state !== "wait";
+    const info = done ? `${esc(node(x.s.at).name)}・${esc(D.enemies[x.s.enemy].name)}・<b>${L.label}</b>` : `${esc(node(x.s.at).name)}・のこり ${Math.ceil(left)}秒${reveal ? "・" + esc(D.enemies[x.s.enemy].name) : ""}`;
+    return `<li data-k="${x.k}" data-state="${x.state}" style="position:relative;border-left-color:${L.c}${L.bg ? ";background:" + L.bg : ""}${urgent ? ";border-left-width:6px" : ""}${done && x.state !== "ready" ? ";opacity:.85" : ""}">
+      <small style="color:${L.c}"><b style="display:inline-block;min-width:1.6em;text-align:center;background:${L.c};color:#05080b;margin-right:6px">${x.tag}</b>${info}</small>${esc(x.s.hint)}
+      ${x.state === "wait" ? `<i style="position:absolute;left:0;bottom:0;height:2px;background:var(--leak);width:${Math.max(0, Math.min(100, left / win * 100))}%"></i>` : ""}</li>`;
   }).join("");
   if (hs.length > MAXH) h += `<li class="calm">ほかに ${hs.length - MAXH} 件の予兆</li>`;
   if (st.boss) h += `<li><small>BOSS・${esc(D.enemies[st.boss].name)}（残り ${S.bossHp}）</small>${S.globals.has("airule") ? "AIへの出口は決まりで閉じている。" : "社員が便利な社外のAIに資料を貼り付けている。10秒ごとに情報が流れ出す。"}</li>`;
-  const prev = new Set([...$("hints").querySelectorAll("li[data-k]")].map(li => li.dataset.k));
+  const prev = new Set([...$("hints").querySelectorAll("li[data-k]")].map(li => li.dataset.k + li.dataset.state));
   $("hints").innerHTML = h || `<li class="calm">今のところ目立った動きはない。守りを見直すチャンス。</li>`;
-  $("hints").querySelectorAll("li[data-k]").forEach(li => { if (!prev.has(li.dataset.k)) pop(li, 0); });
+  $("hints").querySelectorAll("li[data-k]").forEach(li => { if (!prev.has(li.dataset.k + li.dataset.state)) pop(li, 0); });
   const only = tw && tw.only;
   $("actions").innerHTML = avail().map(a => {
     const act = a.target[0] === "global" ? S.globals.has(a.id) : anyPlaced(a.id);
@@ -678,10 +727,11 @@ function drawMap() {
 }
 function drawFoes() {
   const st = S.st, per = {}, at = {};
-  const badges = upcoming().list.map(x => {
+  const badges = upcoming().pending.map(x => {
     const n = node(x.s.at), [nx, ny] = P(n), j = (at[n.id] = (at[n.id] || 0) + 1) - 1;
     const left = Math.max(0, Math.ceil(x.s.time - S.t)), bx = nx + 64 - j * 46, by = ny - 50;
-    return `<g><rect x="${bx - 20}" y="${by - 13}" width="42" height="24" fill="#1a0509" stroke="#ff3b5c" stroke-width="${left <= 3 ? 2.5 : 1.2}"/><text x="${bx + 1}" y="${by + 5}" text-anchor="middle" font-family="${MONO}" font-size="14" font-weight="700" fill="#ff3b5c">${x.tag} ${left}</text></g>`;
+    const c = x.state === "ready" ? "#2ef2c0" : "#ff3b5c";
+    return `<g><rect x="${bx - 20}" y="${by - 13}" width="42" height="24" fill="${x.state === "ready" ? "#062a22" : "#1a0509"}" stroke="${c}" stroke-width="${left <= 3 && x.state === "wait" ? 2.5 : 1.2}"/><text x="${bx + 1}" y="${by + 5}" text-anchor="middle" font-family="${MONO}" font-size="14" font-weight="700" fill="${c}">${x.state === "ready" ? x.tag + " OK" : x.tag + " " + left}</text></g>`;
   }).join("");
   $("foes").innerHTML = badges + S.enemies.map(en => {
     const a = node(st.path[en.i]), b = node(st.path[Math.min(en.i + 1, st.path.length - 1)]);
