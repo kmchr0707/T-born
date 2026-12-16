@@ -1028,17 +1028,17 @@ const CLOUDS = (() => {
     // 底の行は、すぐ上の行の左端から右端までをつなげて平らにする
     let lo = W, hi = -1; for (let x = 0; x < W; x++) if (inC(x, -1)) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
     const at = (x, y) => y > 0 ? false : y === 0 ? x >= lo && x <= hi : inC(x, y);
-    const step = Math.floor(t * 2), RAMP = " .:-=+*#%@";
-    // 中心ほど濃い記号、ふちは薄い記号でぼかす。下の方は影で少し薄くする
-    const depth = (x, y) => { const px = x * CW, py = y * CH; let d = 0; bumps.forEach(([cx, cy, r]) => { d = Math.max(d, 1 - Math.hypot(px - cx, py - cy) / r); }); return d; };
+    // 濃さの層は使わない。同じ明るさの記号を、風の向き（右から左）に流れる波と、ゆっくり湧く渦に合わせて次々に入れ替える
+    const SEQ = "~-=+*x#%@&%#x*+=-";
     let out = "";
     for (let y = -H; y <= 0; y++) {
       let line = "";
       for (let x = 0; x < W; x++) {
-        let d = y === 0 ? (at(x, 0) ? Math.max(depth(x, 0), 0.12) : 0) : depth(x, y);
-        if (d <= 0) { line += " "; continue; }
-        d = Math.min(1, d * 1.5) * (0.5 + 0.5 * Math.min(1, -y / 4)) + (hash(x, y, step + c.ph * 7) - 0.5) * 0.08;
-        line += RAMP[Math.max(1, Math.min(RAMP.length - 1, Math.round(d * (RAMP.length - 1))))];
+        if (!at(x, y)) { line += " "; continue; }
+        const flow = x * 0.35 + t * c.breath * 2.2;                       // 流れる波
+        const boil = Math.sin(x * 0.5 - y * 0.9 + t * c.breath * 1.3 + c.ph) * 2.5; // 湧き上がる渦
+        const k = Math.floor(flow + boil + y * 0.6 + hash(x, y, 0) * 0.7);
+        line += SEQ[((k % SEQ.length) + SEQ.length) % SEQ.length];
       }
       out += `<tspan x="0" dy="${7.6 * c.sc}">${line}</tspan>`;
     }
@@ -1055,11 +1055,11 @@ const CLOUDS = (() => {
   list.render = render;
   return list;
 })();
-// 雲の動き：横に流れながら、ゆっくり上下にゆれ、速さも少しずつ変わる。形と記号は0.25秒ごとに描き直す
+// 雲の動き：横に流れながら、ゆっくり上下にゆれ、速さも少しずつ変わる。形と記号は0.125秒ごとに描き直す
 function moveClouds(now) {
   const g = $("clouds"); if (!g) return;
-  const still = reduceMotion(), t = still ? 0 : now / 1000, redraw = !still && Math.floor(t * 4) !== moveClouds.step;
-  if (redraw) moveClouds.step = Math.floor(t * 4);
+  const still = reduceMotion(), t = still ? 0 : now / 1000, redraw = !still && Math.floor(t * 8) !== moveClouds.step;
+  if (redraw) moveClouds.step = Math.floor(t * 8);
   g.querySelectorAll("[data-c]").forEach(el => {
     const c = CLOUDS[el.dataset.c];
     const drift = c.x0 - t * c.v - Math.sin(t * c.bs * 0.6 + c.ph) * 40; // 風が強まったり弱まったり
