@@ -139,7 +139,7 @@
       const places = state.st.nodes.filter(n => a.target.includes(n.kind));
       const fee = (data.rules.fees || {})[a.id];
       const price = '（予算' + a.cost + (fee && !state.st.tutorial ? '・維持費' + fee + '/' + data.rules.feeEvery + '秒' : '') + ((data.rules.singleUse || []).includes(a.id) ? '・一度止めると外れる' : '') + '）';
-      row(a.name, a.target.includes('global') ? '全体' : places.map(n => n.name).join(' ／ '), (targets[a.id] || a.desc) + price);
+      row(a.skill ? a.skill + '（' + a.name + '）' : a.name, a.target.includes('global') ? '全体' : places.map(n => n.name).join(' ／ '), (targets[a.id] || a.desc) + price);
     }
     // 既存の一時停止判定を利用。ゲームの状態は書き換えない。
     byId('modal').hidden = false;
@@ -415,14 +415,14 @@
     const a = waitSec ? null : data.actions.find(a => a.id === action && s.avail.has(a.id));
     if (waitSec) {
       const w = data.actions.find(x => x.id === action);
-      text = '「' + w.name + '」はクールタイム中（あと' + waitSec + '秒）。使えるようになるまで待とう。';
+      text = '「' + (w.skill || w.name) + '」はクールタイム中（あと' + waitSec + '秒）。使えるようになるまで待とう。';
     }
     if (!guided && !s.reqs.length) text = 'このステージからガイドはなし。予兆を読んで、自分で守りを選ぼう。';
     const name = s.st.nodes.find(n => n.id === place)?.name;
     if (a) {
       const global = a.target.includes('global');
       const cost = a.cost - s.budget;
-      text = (name ? name + ' ｜ ' : '') + '「' + a.name + '」' +
+      text = (name ? name + ' ｜ ' : '') + '「' + (a.skill || a.name) + '」' +
         (cost > 0 ? 'まで予算があと' + cost + '必要' : global ? 'を押す' :
         s.sel === action ? 'を点線の場所に設置' : 'を選び、点線の場所に設置');
     }
@@ -496,7 +496,7 @@
       } else {
         target = strip.querySelector('[data-a="' + id + '"]');
         mode = at ? '① 選択' : '操作';
-        label = '「' + action.name + '」を押す';
+        label = '「' + (action.skill || action.name) + '」を押す';
         hint = !!byId('hints').querySelector('[data-k]');
       }
     } else if (step?.wait === 'block') {

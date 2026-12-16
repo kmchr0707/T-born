@@ -104,10 +104,13 @@ const drillKeys = idx => {
   const st = D.stages[idx], DR = D.drills || {};
   return [...(st.unlock || []).filter(id => DR[id]), ...Object.keys(DR).filter(k => DR[k].stage === st.id)];
 };
+// 技名（大きく出す）と、何をするかの言葉（小さく出す）
+const sk = a => a.skill || a.name;
+const nm = a => a.skill ? `「${a.skill}」（${a.name}）` : `「${a.name}」`;
 const drillName = k => k === "verify" ? "別の方法で確かめる" : ACT[k].name;
 function drillPage(k, i, n) {
   const d = D.drills[k], foe = d.enemy || d.boss, e = D.enemies[foe], a = ACT[k];
-  const how = k === "verify" ? "電話のカードで「別の方法で確かめる」を押す" : a.target[0] === "global" ? `「${a.name}」のボタンを押す（場所は選ばない）` : `「${a.name}」を選んで、マップの「${node(d.place).name}」をタップして置く`;
+  const how = k === "verify" ? "電話のカードで「別の方法で確かめる」を押す" : a.target[0] === "global" ? `${nm(a)}のボタンを押す（場所は選ばない）` : `${nm(a)}を選んで、マップの「${node(d.place).name}」をタップして置く`;
   return `<h4>練習 ${i} / ${n}</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(foe, 110)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>
     <p><b>このパターン：</b>${esc(d.sign)}</p>
     <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span><br>${esc(k === "verify" ? "いつもの連絡先にかけ直して、本物かどうか確かめる。" : a.desc)}</p>
@@ -269,7 +272,7 @@ function seenBefore(idx) {
   return set;
 }
 const KIND_JA = { entrance: "入口", desk: "机", shared: "共有の場所", vault: "金庫", exit: "出口", global: "全体（場所を選ばない）" };
-const actPage = (a, head) => `<h4>${esc(head)}</h4><h3>${esc(a.name)}</h3><p>${esc(a.desc)}</p>
+const actPage = (a, head) => `<h4>${esc(head)}</h4><h3>${esc(sk(a))}${a.skill ? `<small style="display:block;font-size:14px;opacity:.75;margin-top:4px">${esc(a.name)}</small>` : ""}</h3><p>${esc(a.desc)}</p>
   <p class="term">置く場所：${esc(a.target.map(t => KIND_JA[t] || t).join("・"))}</p>`;
 // その敵に効く守りのうち、このステージで新しく使えるもの
 const newCounters = (st, key) => (st.unlock || []).filter(id => ACT[id] && D.enemies[key].block && D.enemies[key].block[id]);
@@ -291,7 +294,7 @@ function stageBriefing(idx) {
   }
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
   const nu = (st.ults || []).filter(u => D.ultimates[u]);
-  if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(D.ultimates[u].name)}</b></li>`; }).join("")}</ul>`;
+  if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>`;
   brief = { pages, i: 0 };
   showBrief();
 }
@@ -378,7 +381,7 @@ function ultBanner(u) {
   const el = document.createElement("div");
   el.setAttribute("role", "status"); el.dataset.banner = "1";
   el.style.cssText = "position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:3;pointer-events:none;text-align:center;padding:14px 34px;background:linear-gradient(90deg,#ffd23f00,#ffd23fee 20%,#ff9f1cee 80%,#ff9f1c00);color:#1a1000;font-weight:800;white-space:nowrap";
-  el.innerHTML = `<div style="font:700 13px var(--mono);letter-spacing:3px">ULTIMATE READY</div><div style="font-size:26px">必殺技「${esc(D.ultimates[u].name)}」解放！</div><div style="font-size:13px">右の［必殺技］から使える</div>`;
+  el.innerHTML = `<div style="font:700 13px var(--mono);letter-spacing:3px">ULTIMATE READY</div><div style="font-size:26px">必殺技「${esc(sk(D.ultimates[u]))}」解放！</div><div style="font-size:13px;opacity:.8">${esc(D.ultimates[u].name)}</div><div style="font-size:13px">右の［必殺技］から使える</div>`;
   b.appendChild(el);
   const kf = reduceMotion() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0, transform: "translate(-50%,-50%) scaleX(.2)" }, { opacity: 1, transform: "translate(-50%,-50%) scaleX(1)", offset: .15 }, { opacity: 1, transform: "translate(-50%,-50%) scale(1.04)", offset: .8 }, { opacity: 0, transform: "translate(-50%,-50%) scale(1.1)" }];
   const anim = el.animate ? el.animate(kf, { duration: 2200, easing: "ease-out" }) : null;
@@ -398,7 +401,7 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   if (ULT_OF[a] && S.ults.has(ULT_OF[a])) {
     S.skill[a] = (S.skill[a] || 0) + 1;
     if (S.skill[a] === R.skillToAwaken) { tip("awaken"); ultBanner(ULT_OF[a]); }
-    if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? ACT[a].name : "確かめる"}」が必殺技「${D.ultimates[ULT_OF[a]].name}」に覚醒した。`);
+    if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? ACT[a].name : "確かめる"}」が必殺技「${sk(D.ultimates[ULT_OF[a]])}」に覚醒した。`);
   }
   consume(how);
   const tw = curTut();
@@ -413,7 +416,7 @@ function consume(how) {
     if (!nid) return;
     S.placed[nid] = S.placed[nid].filter(a => a !== how);
   }
-  S.mapNote = `「${ACT[how].name}」は敵を止めて外れた。また来たら置き直そう。`;
+  S.mapNote = `${nm(ACT[how])}は敵を止めて外れた。また来たら置き直そう。`;
   S.mapDirty = S.dirty = true;
   tip("spent");
 }
@@ -510,7 +513,7 @@ function payFees() {
   while (due > S.budget && list.length) {
     const x = list.shift(); due -= x.fee;
     if (x.nid) S.placed[x.nid] = S.placed[x.nid].filter(a => a !== x.a); else S.globals.delete(x.a);
-    gone.push(`「${ACT[x.a].name}」${x.nid ? `（${node(x.nid).name}）` : ""}`);
+    gone.push(`${nm(ACT[x.a])}${x.nid ? `（${node(x.nid).name}）` : ""}`);
   }
   S.budget -= due; S.feePaid += due;
   if (gone.length) {
@@ -633,8 +636,8 @@ function gameOver() {
 
 // 守りや必殺技の名前（振り返り用）
 function howName(how) {
-  if (ACT[how]) return `「${ACT[how].name}」`;
-  if (D.ultimates[how]) return `必殺技「${D.ultimates[how].name}」`;
+  if (ACT[how]) return nm(ACT[how]);
+  if (D.ultimates[how]) return `必殺技${nm(D.ultimates[how])}`;
   return { verify: "「別の方法で確かめる」", deepfake: "必殺技「ディープフェイク検知」" }[how] || "守り";
 }
 // その敵に効く守り（今のステージで使えるもの）
@@ -642,7 +645,7 @@ function fixFor(key) {
   const e = D.enemies[key];
   const acts = Object.keys(e.block || {}).filter(k => ACT[k] && S.avail.has(k)).map(k => {
     const a = ACT[k], where = a.target[0] === "global" ? "" : "（" + a.target.map(t => ({ entrance: "入口", desk: "机", shared: "共有の場所", vault: "金庫", exit: "出口" }[t] || t)).join("・") + "）";
-    return `「${a.name}」${where}`;
+    return `${nm(a)}${where}`;
   });
   if (e.kind === "spoof" || e.kind === "boss") acts.unshift("依頼に「別の方法で確かめる」");
   if (["bait", "key", "crack", "insider"].includes(e.kind) && S.avail.has("watch") && !acts.some(t => t.includes("見張り"))) acts.push("入り込まれたら「見張りを置く」");
@@ -695,7 +698,7 @@ function finish() {
   // 今回出てきた現実の言葉
   const terms = new Map();
   keys.forEach(k => { const e = D.enemies[k]; terms.set(e.term, `${e.name}の手口。${e.method}`); });
-  S.log.filter(l => l.type === "block" && ACT[l.how] && ACT[l.how].term).forEach(l => terms.set(ACT[l.how].term, `守り「${ACT[l.how].name}」のこと`));
+  S.log.filter(l => l.type === "block" && ACT[l.how] && ACT[l.how].term).forEach(l => terms.set(ACT[l.how].term, `守り${nm(ACT[l.how])}のこと`));
   const next = D.stages[S.idx + 1];
   const nBad = nLeak + keys.reduce((a, k) => a + by[k].frozen, 0);
   const sc = scoreOf(nBlock, nBad), prev = best[st.id];
@@ -716,7 +719,7 @@ function finish() {
     `<h4>うまく守れたこと</h4><ul>${good.join("") || "<li>今回は止められた敵がいなかった。</li>"}</ul>`,
     `<h4>漏れたこと・次に試すこと</h4><ul>${bad.join("") || "<li>漏れはなし。完ぺきな守りだった！</li>"}</ul>`,
     `<h4>現実ではこう呼ばれている</h4><ul>${[...terms].map(([t, d]) => line(t, esc(d), "")).join("")}</ul>
-     ${book.size ? `<p>図鑑に登録した必殺技：${[...book].map(u => esc(D.ultimates[u].name)).join("、")}</p>` : ""}`
+     ${book.size ? `<p>図鑑に登録した必殺技：${[...book].map(u => esc(sk(D.ultimates[u]))).join("、")}</p>` : ""}`
   ];
   brief = {
     pages, i: 0,
@@ -736,12 +739,12 @@ function clickNode(id) {
   const n = node(id), a = S.sel && ACT[S.sel], tw = curTut();
   if (!a) {
     const l = S.placed[id];
-    if (l.length && !(tw && tw.only)) { const r = l.pop(); S.mapNote = `「${ACT[r].name}」を外した。`; S.mapDirty = S.dirty = true; }
+    if (l.length && !(tw && tw.only)) { const r = l.pop(); S.mapNote = `${nm(ACT[r])}を外した。`; S.mapDirty = S.dirty = true; }
     return;
   }
-  if (!a.target.includes(n.kind)) { S.mapNote = `「${a.name}」は${n.name}には置けない。`; S.dirty = true; return; }
+  if (!a.target.includes(n.kind)) { S.mapNote = `${nm(a)}は${n.name}には置けない。`; S.dirty = true; return; }
   if (tw && tw.at && tw.wait === "place:" + a.id && id !== tw.at) { S.mapNote = `練習では「${node(tw.at).name}」に置いてみよう。`; S.dirty = true; return; }
-  if (coolLeft(a.id) > 0) { S.mapNote = `「${a.name}」はクールタイム中。あと${Math.ceil(coolLeft(a.id))}秒で使える。`; S.dirty = true; return; }
+  if (coolLeft(a.id) > 0) { S.mapNote = `${nm(a)}はクールタイム中。あと${Math.ceil(coolLeft(a.id))}秒で使える。`; S.dirty = true; return; }
   if (S.budget < a.cost) { S.mapNote = `予算が足りない。予算は${regenSec()}秒ごとに1回復する。`; S.dirty = true; return; }
   if (a.once !== undefined) {
     S.budget -= a.cost; S.work -= a.once; startCool(a.id);
@@ -749,7 +752,7 @@ function clickNode(id) {
     if (a.id === "train") { S.timers.train[id] = S.t + a.duration; S.mapNote = `${n.name}で練習をした。${a.duration}秒の間だまされにくい。`; }
   } else {
     if (has(id, a.id)) { S.mapNote = "もう置いてある。"; S.dirty = true; return; }
-    S.budget -= a.cost; S.placed[id].push(a.id); mark(id, a.id); startCool(a.id); S.mapNote = `${n.name}に「${a.name}」を置いた。` + ((R.fees || {})[a.id] && !S.st.tutorial ? `（維持費 ${R.fees[a.id]} / ${R.feeEvery}秒）` : "");
+    S.budget -= a.cost; S.placed[id].push(a.id); mark(id, a.id); startCool(a.id); S.mapNote = `${n.name}に${nm(a)}を置いた。` + ((R.fees || {})[a.id] && !S.st.tutorial ? `（維持費 ${R.fees[a.id]} / ${R.feeEvery}秒）` : "");
   }
   if (tw && tw.wait === "place:" + a.id) S.tut++;
   S.sel = null; S.mapDirty = S.dirty = true; showTut();
@@ -757,19 +760,19 @@ function clickNode(id) {
 function clickAction(id) {
   if (S.over || !S.avail.has(id)) return;
   const a = ACT[id];
-  if (coolLeft(id) > 0 && !(a.target[0] === "global" && S.globals.has(id))) { S.mapNote = `「${a.name}」はクールタイム中。あと${Math.ceil(coolLeft(id))}秒で使える。`; S.dirty = true; return; }
+  if (coolLeft(id) > 0 && !(a.target[0] === "global" && S.globals.has(id))) { S.mapNote = `${nm(a)}はクールタイム中。あと${Math.ceil(coolLeft(id))}秒で使える。`; S.dirty = true; return; }
   if (a.target[0] === "global") {
     if (a.once !== undefined) {
       if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; }
       S.budget -= a.cost; S.work -= a.once; startCool(id); S.timers.test = S.t + a.duration; S.mapNote = "外から試して、この先の敵の動きがわかった。";
-    } else if (S.globals.has(id)) { S.globals.delete(id); S.mapNote = `「${a.name}」をやめた。`; }
-    else { if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; } S.budget -= a.cost; S.globals.add(id); mark("*", id); startCool(id); S.mapNote = `「${a.name}」を始めた。` + ((R.fees || {})[id] && !S.st.tutorial ? `（維持費 ${R.fees[id]} / ${R.feeEvery}秒）` : ""); }
+    } else if (S.globals.has(id)) { S.globals.delete(id); S.mapNote = `${nm(a)}をやめた。`; }
+    else { if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; } S.budget -= a.cost; S.globals.add(id); mark("*", id); startCool(id); S.mapNote = `${nm(a)}を始めた。` + ((R.fees || {})[id] && !S.st.tutorial ? `（維持費 ${R.fees[id]} / ${R.feeEvery}秒）` : ""); }
     const tw = curTut();
     if (tw && tw.wait === "place:" + id && (a.once !== undefined || S.globals.has(id))) { S.tut++; showTut(); }
     S.sel = null; S.dirty = true; return;
   }
   S.sel = S.sel === id ? null : id;
-  S.mapNote = S.sel ? `「${a.name}」：${a.desc} 置く場所をタップ。` : "";
+  S.mapNote = S.sel ? `${nm(a)}：${a.desc} 置く場所をタップ。` : "";
   S.mapDirty = S.dirty = true;
 }
 function useUlt(src) {
@@ -928,14 +931,14 @@ function renderSide() {
     const dis = (cl > 0 && !act0) || S.over || (tw && (tw.wait === "next" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
     const fe = (R.fees || {})[a.id] && !st.tutorial ? `・維持${R.fees[a.id]}` : "";
     const cost = `予算${a.cost}${fe}` + (a.upkeep ? `・業務-${a.upkeep}` : a.once ? `・業務-${a.once}` : "");
-    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}">${esc(a.name)}${(S.skill[a.id] || 0) >= R.skillToAwaken ? ` <b style="color:var(--gold)">★</b>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
+    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}"><span class="sk">${esc(sk(a)).replace(/・/g, "・<wbr>").replace(/（/g, "<wbr>（")}${(S.skill[a.id] || 0) >= R.skillToAwaken ? ` <b style="color:var(--gold)">★</b>` : ""}</span>${a.skill ? `<span class="pl">${esc(a.name)}</span>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
   }).join("");
   const srcs = Object.keys(ULT_OF);
   const ready = srcs.filter(s => (S.skill[s] || 0) >= R.skillToAwaken);
   const prog = srcs.filter(s => (S.skill[s] || 0) > 0 && (S.skill[s] || 0) < R.skillToAwaken);
-  let u = ready.map(s => `<button data-u="${s}"><span style="font-size:11px;letter-spacing:1px">▶ READY・タップで発動</span><br>${esc(D.ultimates[ULT_OF[s]].name)}<br><small>${esc(D.ultimates[ULT_OF[s]].desc)}</small></button>`).join("")
-    + prog.map(s => `<p class="meter">${esc(ACT[s] ? ACT[s].name : "確かめる")} → ${esc(D.ultimates[ULT_OF[s]].name)}：理解ゲージ <span style="display:inline-block;width:60px;height:6px;border:1px solid var(--gold);vertical-align:middle"><span style="display:block;height:100%;width:${S.skill[s] / R.skillToAwaken * 100}%;background:var(--gold)"></span></span> ${S.skill[s]} / ${R.skillToAwaken}</p>`).join("");
-  const act = Object.keys(S.active).filter(on).map(k => `${D.ultimates[k].name}（${S.active[k] - S.t > 500 ? "ステージ中" : "のこり" + Math.ceil(S.active[k] - S.t) + "秒"}）`);
+  let u = ready.map(s => `<button data-u="${s}"><span style="font-size:11px;letter-spacing:1px">▶ READY・タップで発動</span><br>${esc(sk(D.ultimates[ULT_OF[s]]))}<br><small>${esc(D.ultimates[ULT_OF[s]].name)}：${esc(D.ultimates[ULT_OF[s]].desc)}</small></button>`).join("")
+    + prog.map(s => `<p class="meter">${esc(ACT[s] ? sk(ACT[s]) : "確かめる")} → ${esc(sk(D.ultimates[ULT_OF[s]]))}：理解ゲージ <span style="display:inline-block;width:60px;height:6px;border:1px solid var(--gold);vertical-align:middle"><span style="display:block;height:100%;width:${S.skill[s] / R.skillToAwaken * 100}%;background:var(--gold)"></span></span> ${S.skill[s]} / ${R.skillToAwaken}</p>`).join("");
+  const act = Object.keys(S.active).filter(on).map(k => `${sk(D.ultimates[k])}（${S.active[k] - S.t > 500 ? "ステージ中" : "のこり" + Math.ceil(S.active[k] - S.t) + "秒"}）`);
   if (act.length) u += `<p>発動中：${esc(act.join("、"))}</p>`;
   // 同じ内容なら書き換えない（光るアニメーションを止めないため）
   if (renderSide.ults !== u) {
@@ -1061,9 +1064,9 @@ function dragHover(id) {
 function dragStart() {
   const a = ACT[drag.id];
   drag.on = true;
-  if (S.sel !== drag.id) { S.sel = drag.id; S.mapNote = `「${a.name}」を置く場所まで引っぱって、指をはなそう。`; S.mapDirty = S.dirty = true; drawMap(); }
+  if (S.sel !== drag.id) { S.sel = drag.id; S.mapNote = `${nm(a)}を置く場所まで引っぱって、指をはなそう。`; S.mapDirty = S.dirty = true; drawMap(); }
   const g = document.createElement("div");
-  g.className = "dragghost"; g.textContent = a.name;
+  g.className = "dragghost"; g.textContent = sk(a);
   g.style.cssText = "position:fixed;z-index:50;pointer-events:none;padding:6px 12px;background:#ffd23f;color:#1a1000;font-weight:700;border-radius:4px;box-shadow:0 4px 18px #0008;transform:translate(-50%,-140%);white-space:nowrap";
   document.body.appendChild(g); drag.ghost = g; dragMove(drag.x, drag.y);
 }
@@ -1148,7 +1151,7 @@ function selectStage() {
 function showBook() {
   // 敵の図鑑はタイトルの「図鑑」（index.html の #gallery）にまとめた。ここは必殺技だけ
   modal(`<h3>図鑑：必殺技</h3><p>守りで敵を止めて覚醒させた必殺技が、ここに記録されます。</p><div class="book">${Object.entries(D.ultimates).map(([k, u]) =>
-    book.has(k) ? `<div><b>${esc(u.name)}</b><br>${esc(u.real)}</div>` : `<div class="no"><b>？？？</b><br>まだ覚醒していない</div>`).join("")}</div>
+    book.has(k) ? `<div><b>${esc(sk(u))}</b><br><small>${esc(u.name)}</small><br>${esc(u.real)}</div>` : `<div class="no"><b>？？？</b><br>まだ覚醒していない</div>`).join("")}</div>
     <div class="row"><button id="toFoes">敵の図鑑へ</button><button id="mBack">もどる</button></div>`);
   $("mBack").onclick = closeModal;
   $("toFoes").onclick = () => { closeModal(); if ($("tGallery")) $("tGallery").click(); };
