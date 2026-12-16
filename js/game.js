@@ -98,6 +98,11 @@ let brief = null;
 function foeArt(key, size, x, y) {
   const e = D.enemies[key], c = e.color;
   const pos = x === undefined ? "" : ` x="${x}" y="${y}"`;
+  // 絵があればそれを使う（小さいときは文字なしのトークン）。敵の色で光らせて、暗い画面になじませる
+  if (e.img) {
+    const src = size <= 64 && e.token ? e.token : e.img;
+    return `<svg${pos} width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true" style="flex:none;overflow:visible;filter:drop-shadow(0 0 ${size > 64 ? 8 : 3}px ${c})"><image href="${src}" width="100" height="100"/></svg>`;
+  }
   const body = (fill, op) => `<path d="M18 94 Q14 46 50 16 Q86 46 82 94 Z" fill="${fill}" stroke="${c}" stroke-width="3" ${op ? `opacity="${op}"` : ""}/>`;
   const face = `<ellipse cx="50" cy="58" rx="22" ry="20" fill="#05080b"/>`;
   const eyes = (style) => ({
@@ -138,6 +143,7 @@ function foeArt(key, size, x, y) {
   }
   return `<svg${pos} width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true" style="flex:none;overflow:visible">${art}</svg>`;
 }
+const foePortrait = (key, size) => { const c = D.enemies[key].color; return `<div style="flex:none;width:${size}px;height:${size}px;display:grid;place-items:center;border:1px solid ${c};background:radial-gradient(circle at 50% 55%, ${c}40, #05080b 70%), repeating-linear-gradient(0deg, #ffffff08 0 1px, transparent 1px 4px);box-shadow:0 0 18px ${c}55, inset 0 0 18px #000">${foeArt(key, Math.round(size * 0.9))}</div>`; };
 const foeHead = (key, size) => `<span style="display:inline-block;vertical-align:middle;margin-right:6px">${foeArt(key, size)}</span>`;
 
 // 出会った敵（図鑑に記録）
@@ -193,7 +199,7 @@ function stageBriefing(idx) {
   if (st.boss && !seenBefore(idx).has(st.boss)) {
     const e = D.enemies[st.boss];
     meet(st.boss);
-    pages.push(`<h4>ボス登場</h4><div style="display:flex;gap:16px;align-items:center">${foeArt(st.boss, 120)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div><p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>`);
+    pages.push(`<h4>ボス登場</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(st.boss, 140)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div><p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>`);
     newCounters(st, st.boss).forEach(id => { pages.push(actPage(ACT[id], "ボスに効く守り")); S.explained.add(id); });
   }
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
@@ -216,7 +222,7 @@ function introCheck() {
     if (!seen.has(key)) {
       const e = D.enemies[key];
       meet(key);
-      pages.push(`<h4>新しい敵が近づいている！</h4><div style="display:flex;gap:16px;align-items:center">${foeArt(key, 110)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>
+      pages.push(`<h4>新しい敵が近づいている！</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(key, 130)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>
         <p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>
         <p class="term">やって来る場所：${esc(node(x.s.at).name)}（予兆 ${x.tag}）</p>`);
       if (e.kind === "spoof") pages.push(`<h4>この敵への守り方</h4><h3>別の方法で確かめる</h3><p>依頼が来たら「すぐ対応する」ではなく「別の方法で確かめる」を選ぼう。いつもの連絡先にかけ直せば、偽物だと見抜ける。</p>`);
@@ -739,7 +745,7 @@ function drawFoes() {
     const k = where(en), i = (per[k] = (per[k] || 0) + 1) - 1;
     const ex = x1 + (x2 - x1) * en.p - 30 + i * 30, ey = y1 + (y2 - y1) * en.p - 60;
     if (en.hidden) return `<g><polygon points="${ex},${ey - 17} ${ex + 17},${ey} ${ex},${ey + 17} ${ex - 17},${ey}" fill="none" stroke="#ff3b5c" stroke-opacity=".6" stroke-dasharray="3 3"/><text x="${ex}" y="${ey + 6}" text-anchor="middle" font-family="${MONO}" font-size="16" font-weight="700" fill="#ff3b5c" fill-opacity=".7">?</text></g>`;
-    return `<g>${foeArt(en.key, 46, ex - 23, ey - 24)}<text x="${ex}" y="${ey - 28}" text-anchor="middle" font-family="${MONO}" font-size="12" font-weight="700" fill="${e.color}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text></g>`;
+    return `<g>${foeArt(en.key, 60, ex - 30, ey - 34)}<text x="${ex}" y="${ey - 38}" text-anchor="middle" font-family="${MONO}" font-size="12" font-weight="700" fill="${e.color}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text></g>`;
   }).join("");
 }
 
@@ -788,7 +794,7 @@ function selectStage() {
 }
 function showBook() {
   modal(`<h3>敵の図鑑</h3><p>出会った敵が、ここに記録されます。</p><div class="book">${Object.entries(D.enemies).map(([k, e]) =>
-    metFoes.has(k) ? `<div><div style="display:flex;gap:10px;align-items:center">${foeArt(k, 56)}<b>${esc(e.name)}</b></div><small>${esc(e.quote || "")}</small><br>${esc(e.trait || e.method)}<br><span class="term">現実では：${esc(e.term)}</span></div>`
+    metFoes.has(k) ? `<div><div style="display:flex;gap:10px;align-items:center">${foePortrait(k, 72)}<b>${esc(e.name)}</b></div><small>${esc(e.quote || "")}</small><br>${esc(e.trait || e.method)}<br><span class="term">現実では：${esc(e.term)}</span></div>`
       : `<div class="no"><b>？？？</b><br>まだ出会っていない</div>`).join("")}</div>
     <h3>必殺技の図鑑</h3><p>守りで敵を止めて覚醒させた必殺技が、ここに記録されます。</p><div class="book">${Object.entries(D.ultimates).map(([k, u]) =>
     book.has(k) ? `<div><b>${esc(u.name)}</b><br>${esc(u.real)}</div>` : `<div class="no"><b>？？？</b><br>まだ覚醒していない</div>`).join("")}</div>${back()}`);
