@@ -24,18 +24,15 @@ window.LL_DATA = {
     warnSec: 8,         // 敵が来る何秒前に予兆を出すか
     edgeSec: 6,         // 敵が隣の場所へ進むのにかかる秒数
     replySec: 7,        // なりすましの依頼に答えるまでの制限時間（秒）
-    // 時間とともに増えるトラブル：ステージの決まった敵に加えて、そのステージの敵がランダムに追加で来る
-    // start: 何秒後から / gap: 最初の間隔（秒） / minGap: いちばん短い間隔 / shrink: 1回ごとに間隔を何倍にするか
-    escalate: { start: 15, gap: 13, minGap: 4, shrink: 0.85 },
     // ステージの危険度（ステージの level で選ぶ）。設定の「むずかしさ」と掛け合わせて使う
-    // edge: 敵の進む時間の倍率（小さいほど速い） / warn: 予兆が出るまでの秒数に足す数 / gap・minGap: 追加トラブルの最初の間隔・いちばん短い間隔
+    // edge: 敵の移動時間の倍率 / warn: 練習時の予兆時間の補正
     // regen: 予算が1回復するまでの秒数（業務ゲージが100のとき）。ゲームバランスはまずここで調整する
     levels: [
-      { edge: 1.6, regen: 3, warn: 5, start: 35, gap: 22, minGap: 10, note: "慣らしのステージ。敵はゆっくり進み、予兆もかなり早めに出る。" },
-      { edge: 1.3, regen: 3.5, warn: 3, start: 25, gap: 16, minGap: 7, note: "敵が少し速くなり、トラブルも増えてくる。" },
-      { edge: 1.1, regen: 4, warn: 1, start: 20, gap: 13, minGap: 5, note: "予兆から敵が来るまでの時間が短くなる。" },
-      { edge: 0.95, regen: 4.5, warn: 0, start: 15, gap: 11, minGap: 4, note: "敵が速く、トラブルが次々にやって来る。" },
-      { edge: 0.8, regen: 4.5, warn: -1, start: 15, gap: 9, minGap: 3.5, note: "いちばん危険。休むひまはない。" }
+      { edge: 1.6, regen: 3, warn: 5, note: "慣らしのステージ。敵はゆっくり進み、予兆もかなり早めに出る。" },
+      { edge: 1.3, regen: 3.5, warn: 3, note: "敵が少し速くなり、トラブルも増えてくる。" },
+      { edge: 1.1, regen: 4, warn: 1, note: "予兆から敵が来るまでの時間が短くなる。" },
+      { edge: 0.95, regen: 4.5, warn: 0, note: "敵が速く、トラブルが次々にやって来る。" },
+      { edge: 0.8, regen: 4.5, warn: -1, note: "いちばん危険。休むひまはない。" }
     ]
   },
 
@@ -225,166 +222,253 @@ window.LL_DATA = {
   // unlock: このステージから使えるようになる守り（前のステージの分はそのまま使える）
   // ults: このステージから覚醒できるようになる必殺技（ultimates のキー。前のステージの分もそのまま使える）
   // briefing: ステージの前の説明に添える一言
-  // guide: true のステージだけ、画面上部のガイドが「使う守りと場所」まで教える（序盤だけ）
-  // spawns: time: 何秒後に来るか / enemy / at: 入口 / hint: 予兆
-  // town: 「その後の町」の文章（守り切れた / 少し漏れた / たくさん漏れた）
+  // 本編は waves の順に進む。cap は予兆・侵入・着信を合わせた上限、warn は予兆の秒数。
+  // チュートリアルのみ固定時刻。各ステージの node.id は共通の配置先を使う。
+  attacks: {
+    kaginusumi: { at: "web", hint: "合鍵を使った不審なログインが続いている。" },
+    turibari: { at: "mail", hint: "「至急、添付ファイルを開いて」というメールが届いた。" },
+    akeppa: { at: "link", hint: "共有リンクが誰でも開ける設定になっている。" },
+    sukima: { at: "web", hint: "古いシステムのひびが狙われている。" },
+    hitojichi: { at: "web", hint: "「データを返してほしければ支払え」という予告が届いた。" },
+    uchigawa: { at: "desk", hint: "職員が内部の資料をまとめて持ち出そうとしている。" },
+    okiwasure: { at: "device", hint: "持ち帰った端末が見当たらない。" },
+    narisuma: { at: "phone", hint: "町長そっくりの声で住民情報の送信を求められた。" }
+  },
   stages: [
     {
-      id: "tutorial", level: 1, guide: true, name: "見習い初日：町のパン屋さん", place: "町のパン屋さん", time: 25, tutorial: true,
+      id: "tutorial",
+      level: 1,
+      guide: true,
+      name: "見習い初日：町のパン屋さん",
+      place: "町のパン屋さん",
+      time: 25,
+      tutorial: true,
       intro: "ミナトハラの町で一番古いパン屋さん。予約のお客さん名簿を守ろう。",
-      unlock: ["door", "watch"], ults: [],
+      unlock: ["door", "watch"],
+      ults: [],
       nodes: [
-        { id: "mail", name: "メール", kind: "entrance", x: 10, y: 30 },
-        { id: "web", name: "予約サイト", kind: "entrance", x: 10, y: 70 },
-        { id: "desk", name: "店員さんの机", kind: "desk", x: 40, y: 50 },
-        { id: "shared", name: "注文ファイル", kind: "shared", x: 65, y: 50 },
-        { id: "vault", name: "お客さん名簿", kind: "vault", x: 90, y: 50 }
+        {id: "mail", name: "メール", kind: "entrance", x: 10, y: 30},
+        {id: "web", name: "予約サイト", kind: "entrance", x: 10, y: 70},
+        {id: "desk", name: "店員さんの机", kind: "desk", x: 40, y: 50},
+        {id: "shared", name: "注文ファイル", kind: "shared", x: 65, y: 50},
+        {id: "vault", name: "お客さん名簿", kind: "vault", x: 90, y: 50}
       ],
       path: ["desk", "shared", "vault"],
       spawns: [
-        { time: 6, enemy: "kaginusumi", at: "web", hint: "予約サイトに、海外から何度もログインしようとする動きがある。" },
-        { time: 14, enemy: "uchigawa", at: "desk", hint: "閉店後も残っている店員さんが、お客さん名簿をじっと見ている。" }
+        {time: 6, enemy: "kaginusumi", at: "web", hint: "予約サイトに、海外から何度もログインしようとする動きがある。"},
+        {time: 14, enemy: "kaginusumi", at: "mail", hint: "今度はメールの合鍵が盗まれた。机で待ち伏せしよう。"}
       ],
-      town: {
-        safe: "パン屋さんのお客さん名簿は守られた。明日も焼きたてのパンが予約どおりに届く。",
-        small: "名簿の一部が漏れ、何人かのお客さんに「予約の確認」を装った怪しい電話がかかってきた。",
-        big: "名簿が丸ごと漏れた。お客さんの家に次々と詐欺の電話が届き、パン屋さんは信用を失ってしまった。"
-      }
+      town: {safe: "パン屋さんのお客さん名簿は守られた。明日も焼きたてのパンが予約どおりに届く。", small: "名簿の一部が漏れ、何人かのお客さんに「予約の確認」を装った怪しい電話がかかってきた。", big: "名簿が丸ごと漏れた。お客さんの家に次々と詐欺の電話が届き、パン屋さんは信用を失ってしまった。"}
     },
     {
-      id: "shop", level: 1, guide: true, name: "ステージ1：町のネットショップ", place: "町のネットショップ", time: 75,
+      id: "shop",
+      level: 1,
+      name: "ステージ1：町のネットショップ",
+      place: "町のネットショップ",
       intro: "町の特産品を売るネットショップ。会員の名前、住所、パスワードが狙われている。",
-      unlock: ["mfa", "train"], ults: ["firewall", "mfa"],
+      unlock: ["mfa", "train"],
+      ults: ["firewall", "mfa"],
       briefing: "だましのメールは扉では止まらない。人の側の守り「練習する」がカギになる。",
       nodes: [
-        { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
-        { id: "web", name: "ログイン画面", kind: "entrance", x: 10, y: 75 },
-        { id: "desk", name: "店員のPC", kind: "desk", x: 40, y: 50 },
-        { id: "shared", name: "注文データ", kind: "shared", x: 65, y: 50 },
-        { id: "vault", name: "会員情報", kind: "vault", x: 90, y: 50 }
+        {id: "mail", name: "メール", kind: "entrance", x: 10, y: 25},
+        {id: "web", name: "ログイン画面", kind: "entrance", x: 10, y: 75},
+        {id: "desk", name: "店員のPC", kind: "desk", x: 40, y: 50},
+        {id: "shared", name: "注文データ", kind: "shared", x: 65, y: 50},
+        {id: "vault", name: "会員情報", kind: "vault", x: 90, y: 50}
       ],
       path: ["desk", "shared", "vault"],
-      spawns: [
-        { time: 8, enemy: "turibari", at: "mail", hint: "「至急：アカウントが停止されます」という見慣れないメールが届き始めた。" },
-        { time: 19, enemy: "kaginusumi", at: "web", hint: "ログイン画面で、深夜に何百回もログイン失敗が続いている。" },
-        { time: 30, enemy: "turibari", at: "mail", hint: "取引先を名乗るメールに、ログイン画面へのリンクが付いている。" },
-        { time: 41, enemy: "kaginusumi", at: "web", hint: "他のサービスから流出したパスワード一覧が出回っているらしい。" },
-        { time: 52, enemy: "turibari", at: "mail", hint: "「請求書を確認してください」というメールが、知らない送信元から届いた。" },
-        { time: 52, enemy: "kaginusumi", at: "web", hint: "普段使われない国からのログインが記録された。" }
-      ],
-      town: {
-        safe: "会員情報は守られた。町の人は今日も安心して特産品を注文している。",
-        small: "一部の会員に、本物そっくりの「ショップからのお知らせ」が届くようになった。偽のサイトでカード番号を入れてしまった人もいる。",
-        big: "会員情報が丸ごと漏れた。盗まれたパスワードで勝手に買い物をされ、町中に詐欺メールが届いている。"
-      }
+      town: {safe: "会員情報は守られた。町の人は今日も安心して特産品を注文している。", small: "一部の会員に、本物そっくりの「ショップからのお知らせ」が届くようになった。偽のサイトでカード番号を入れてしまった人もいる。", big: "会員情報が丸ごと漏れた。盗まれたパスワードで勝手に買い物をされ、町中に詐欺メールが届いている。"},
+      goal: "会員情報を守ろう",
+      cap: 1,
+      warn: 15,
+      waves: [
+        ["kaginusumi"],
+        ["kaginusumi"],
+        ["turibari"],
+        ["turibari"],
+        ["kaginusumi", "turibari", "kaginusumi"]
+      ]
     },
     {
-      id: "school", level: 2, guide: true, name: "ステージ2：ミナトハラ小学校", place: "ミナトハラ小学校", time: 75,
+      id: "school",
+      level: 2,
+      name: "ステージ2：ミナトハラ小学校",
+      place: "ミナトハラ小学校",
       intro: "子どもたちの名簿や写真を扱う小学校。先生たちは忙しく、設定や持ち物の確認が後回しになりがち。",
-      unlock: ["patrol", "carry", "encrypt"], ults: ["sweep", "encrypt"],
-      briefing: "この学校の敵は外から攻めてこない。設定のミスやうっかりから情報がこぼれる。",
+      unlock: ["patrol"],
+      ults: ["sweep"],
+      briefing: "メールと合鍵を復習したら、共有リンクの公開設定を見直そう。",
       nodes: [
-        { id: "mail", name: "メール", kind: "entrance", x: 10, y: 30 },
-        { id: "desk", name: "職員室のPC", kind: "desk", x: 38, y: 50 },
-        { id: "shared", name: "共有フォルダ", kind: "shared", x: 63, y: 35 },
-        { id: "vault", name: "児童名簿", kind: "vault", x: 90, y: 50 },
-        { id: "link", name: "共有リンク", kind: "exit", x: 63, y: 85 },
-        { id: "device", name: "持ち帰りPC", kind: "exit", x: 38, y: 88 }
+        {id: "mail", name: "メール", kind: "entrance", x: 10, y: 30},
+        {id: "desk", name: "職員室のPC", kind: "desk", x: 38, y: 50},
+        {id: "shared", name: "共有フォルダ", kind: "shared", x: 63, y: 35},
+        {id: "vault", name: "児童名簿", kind: "vault", x: 90, y: 50},
+        {id: "link", name: "共有リンク", kind: "exit", x: 63, y: 85},
+        {id: "device", name: "持ち帰りPC", kind: "exit", x: 38, y: 88}
       ],
       path: ["desk", "shared", "vault"],
-      spawns: [
-        { time: 8, enemy: "akeppa", at: "link", hint: "運動会の写真フォルダのリンクが、保護者以外にも開かれている。" },
-        { time: 19, enemy: "okiwasure", at: "device", hint: "先生が成績をまとめるため、PCを家に持ち帰ろうとしている。" },
-        { time: 30, enemy: "turibari", at: "mail", hint: "「教育委員会」を名乗るメールに、ファイルが添付されている。" },
-        { time: 41, enemy: "akeppa", at: "link", hint: "新しく作った共有フォルダが「リンクを知っている全員」に公開されている。" },
-        { time: 52, enemy: "okiwasure", at: "device", hint: "名簿を入れたUSBメモリが一本見当たらない。" },
-        { time: 63, enemy: "akeppa", at: "link", hint: "検索サイトで、学校の資料のファイル名が見つかったと連絡があった。" }
-      ],
-      town: {
-        safe: "子どもたちの名前も写真も守られた。保護者も安心して学校に通わせている。",
-        small: "運動会の写真の一部がネットに出回った。一度出回った写真は、もう消すことができない。",
-        big: "児童名簿と写真が出回り、子どもの名前と顔と住所が結びついてしまった。保護者たちは不安で眠れない。"
-      }
+      town: {safe: "子どもたちの名前も写真も守られた。保護者も安心して学校に通わせている。", small: "運動会の写真の一部がネットに出回った。一度出回った写真は、もう消すことができない。", big: "児童名簿と写真が出回り、子どもの名前と顔と住所が結びついてしまった。保護者たちは不安で眠れない。"},
+      goal: "児童名簿を守ろう",
+      cap: 1,
+      warn: 12,
+      waves: [
+        ["kaginusumi"],
+        ["turibari"],
+        ["akeppa"],
+        ["akeppa"],
+        ["kaginusumi", "turibari", "kaginusumi"]
+      ]
     },
     {
-      id: "delivery", level: 3, name: "ステージ3：配送センター", place: "配送センター", time: 75, crackEvery: 20,
+      id: "delivery",
+      level: 3,
+      name: "ステージ3：配送センター",
+      place: "配送センター",
+      crackEvery: 20,
       intro: "町中の荷物を届ける配送センター。古い配送システムの更新が後回しになっている。",
-      unlock: ["patch", "backup", "test"], ults: ["zeroday", "restore", "blackbox"],
+      unlock: ["patch", "test"],
+      ults: ["zeroday", "blackbox"],
       briefing: "入口には時間とともに「ひび」ができる。ひびを放っておくと、そこから入り込まれる。",
       nodes: [
-        { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
-        { id: "web", name: "配送システム", kind: "entrance", x: 10, y: 75 },
-        { id: "desk", name: "受付のPC", kind: "desk", x: 40, y: 50 },
-        { id: "shared", name: "配送予定表", kind: "shared", x: 65, y: 50 },
-        { id: "vault", name: "お届け先リスト", kind: "vault", x: 90, y: 50 }
+        {id: "mail", name: "メール", kind: "entrance", x: 10, y: 25},
+        {id: "web", name: "配送システム", kind: "entrance", x: 10, y: 75},
+        {id: "desk", name: "受付のPC", kind: "desk", x: 40, y: 50},
+        {id: "shared", name: "配送予定表", kind: "shared", x: 65, y: 50},
+        {id: "vault", name: "お届け先リスト", kind: "vault", x: 90, y: 50}
       ],
       path: ["desk", "shared", "vault"],
-      spawns: [
-        { time: 19, enemy: "sukima", at: "web", hint: "配送システムに重大な弱点が見つかったというニュースが流れた。" },
-        { time: 30, enemy: "hitojichi", at: "web", hint: "「データを返してほしければ支払え」という予告文が届いた。" },
-        { time: 41, enemy: "sukima", at: "web", hint: "配送システムに、おかしな文字列が何度も送られている。" },
-        { time: 52, enemy: "hitojichi", at: "web", hint: "社内のファイル名が、見慣れない名前に変わり始めた。" },
-        { time: 63, enemy: "sukima", at: "web", hint: "更新されていないソフトが、まだ残っているらしい。" }
-      ],
-      town: {
-        safe: "荷物は今日も時間どおりに届いた。お店の棚にも商品が並んでいる。",
-        small: "配送が半日止まり、病院に届くはずだった薬が遅れた。",
-        big: "配送システムが止まり、町中の荷物が届かなくなった。お店の棚は空になり、薬も食べ物も足りない。"
-      }
+      town: {safe: "荷物は今日も時間どおりに届いた。お店の棚にも商品が並んでいる。", small: "配送が半日止まり、病院に届くはずだった薬が遅れた。", big: "配送システムが止まり、町中の荷物が届かなくなった。お店の棚は空になり、薬も食べ物も足りない。"},
+      goal: "お届け先リストを守ろう",
+      cap: 2,
+      warn: 10,
+      waves: [
+        ["kaginusumi"],
+        ["turibari"],
+        ["sukima"],
+        ["sukima", "kaginusumi"],
+        ["turibari", "kaginusumi"]
+      ]
     },
     {
-      id: "hospital", level: 4, name: "ステージ4：町の病院", place: "町の病院", time: 70,
+      id: "hostage",
+      level: 3,
+      name: "ステージ4：配送センター・中ボス",
+      place: "配送センター・中ボス",
+      crackEvery: 20,
+      intro: "ヒトジチが配送システムを狙っている。荷物が届くまでセンターを守ろう。",
+      unlock: ["backup"],
+      ults: [],
+      briefing: "侵入を止めるか、凍結後に「控えをとる」で復旧すると1回分。撃破すると必殺技「バックアップ復旧」が解放される。",
+      nodes: [
+        {id: "mail", name: "メール", kind: "entrance", x: 10, y: 25},
+        {id: "web", name: "配送システム", kind: "entrance", x: 10, y: 75},
+        {id: "desk", name: "受付のPC", kind: "desk", x: 40, y: 50},
+        {id: "shared", name: "配送予定表", kind: "shared", x: 65, y: 50},
+        {id: "vault", name: "お届け先リスト", kind: "vault", x: 90, y: 50}
+      ],
+      path: ["desk", "shared", "vault"],
+      town: {safe: "荷物は今日も時間どおりに届いた。お店の棚にも商品が並んでいる。", small: "配送が半日止まり、病院に届くはずだった薬が遅れた。", big: "配送システムが止まり、町中の荷物が届かなくなった。お店の棚は空になり、薬も食べ物も足りない。"},
+      mid: "hitojichi",
+      goal: "ヒトジチを3回防ごう",
+      cap: 2,
+      warn: 10,
+      waves: [
+        ["kaginusumi", "turibari"],
+        ["hitojichi"],
+        ["sukima", "hitojichi"],
+        ["turibari", "kaginusumi"],
+        ["sukima", "hitojichi"]
+      ]
+    },
+    {
+      id: "hospital",
+      level: 4, crackEvery: 20,
+      name: "ステージ5：町の病院",
+      place: "町の病院",
       intro: "町の人の病気や薬の記録（カルテ）を守る病院。中で働く人の動きにも目を配ろう。",
-      unlock: ["split"], ults: ["soc", "zerotrust"],
-      briefing: "病院では、外からの敵だけでなく、中にいる人の動きや、かかってくる電話にも気をつけよう。",
+      unlock: ["split", "carry", "encrypt"],
+      ults: ["soc", "zerotrust", "encrypt", "restore"],
+      briefing: "内側からの持ち出しと端末の置き忘れに注意しよう。",
       nodes: [
-        { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
-        { id: "phone", name: "電話", kind: "entrance", x: 10, y: 75 },
-        { id: "desk", name: "受付のPC", kind: "desk", x: 38, y: 50 },
-        { id: "shared", name: "診察の予定表", kind: "shared", x: 63, y: 50 },
-        { id: "vault", name: "カルテ", kind: "vault", x: 90, y: 50 }
+        {id: "web", name: "予約サイト", kind: "entrance", x: 10, y: 75},
+        {id: "mail", name: "メール", kind: "entrance", x: 10, y: 25},
+        {id: "desk", name: "受付のPC", kind: "desk", x: 38, y: 50},
+        {id: "shared", name: "診察の予定表", kind: "shared", x: 63, y: 50},
+        {id: "vault", name: "カルテ", kind: "vault", x: 90, y: 50},
+        {id: "device", name: "持ち帰りPC", kind: "exit", x: 38, y: 86}
       ],
       path: ["desk", "shared", "vault"],
-      spawns: [
-        { time: 8, enemy: "uchigawa", at: "desk", hint: "退職予定の職員が、担当外のカルテを何度も開いている。" },
-        { time: 19, enemy: "narisuma", at: "phone", hint: "院長を名乗る人から、急ぎの電話がかかってきそうだ。" },
-        { time: 30, enemy: "turibari", at: "mail", hint: "「保険の手続き」を名乗るメールが受付に届いた。" },
-        { time: 41, enemy: "uchigawa", at: "desk", hint: "深夜に一人の職員が、大量のファイルをダウンロードしている。" },
-        { time: 52, enemy: "narisuma", at: "phone", hint: "取引先の薬局を名乗る人が、患者リストを送ってほしいと言っている。" }
-      ],
-      town: {
-        safe: "カルテは守られた。町の人は安心して病院に通っている。",
-        small: "何人かの病気のことが他人に知られてしまった。知られたくないことほど、取り返しがつかない。",
-        big: "カルテが大量に漏れ、病気や薬の記録が出回った。診察の予約も混乱し、病院に行けない人が出ている。"
-      }
+      town: {safe: "カルテは守られた。町の人は安心して病院に通っている。", small: "何人かの病気のことが他人に知られてしまった。知られたくないことほど、取り返しがつかない。", big: "カルテが大量に漏れ、病気や薬の記録が出回った。診察の予約も混乱し、病院に行けない人が出ている。"},
+      goal: "患者のカルテを守ろう",
+      cap: 2,
+      warn: 8,
+      waves: [
+        ["kaginusumi", "turibari"],
+        ["uchigawa"],
+        ["okiwasure"],
+        ["turibari", "uchigawa"],
+        ["kaginusumi", "turibari", "hitojichi", "turibari"]
+      ]
     },
     {
-      id: "townhall", level: 5, name: "ステージ5：町役場（ボス）", place: "町役場", time: 90, boss: "mirage",
-      intro: "町民全員の情報を持つ町役場。2026年型の敵、ミラージュが現れた。",
-      unlock: ["airule"], ults: ["deepfake"],
-      briefing: "ボスのミラージュは、確かめるたびに幻が弱まる。社外のAIへの出口は「AIの使い方を決める」で閉じよう。",
+      id: "civic",
+      level: 5,
+      name: "ステージ6：町役場",
+      place: "町役場",
+      intro: "町役場に町長を名乗る電話が届いた。相手が本物か、別の方法で確かめよう。",
+      unlock: [],
+      ults: ["deepfake"],
+      briefing: "依頼を受けたら電話のカードに答えよう。",
       nodes: [
-        { id: "mail", name: "メール", kind: "entrance", x: 10, y: 20 },
-        { id: "web", name: "町のサイト", kind: "entrance", x: 10, y: 50 },
-        { id: "phone", name: "動画通話", kind: "entrance", x: 10, y: 80 },
-        { id: "desk", name: "職員のPC", kind: "desk", x: 38, y: 50 },
-        { id: "shared", name: "会議資料", kind: "shared", x: 63, y: 35 },
-        { id: "vault", name: "住民情報", kind: "vault", x: 90, y: 50 },
-        { id: "ai", name: "社外のAI", kind: "exit", x: 63, y: 85 }
+        {id: "mail", name: "メール", kind: "entrance", x: 10, y: 20},
+        {id: "web", name: "町のサイト", kind: "entrance", x: 10, y: 50},
+        {id: "phone", name: "動画通話", kind: "entrance", x: 10, y: 80},
+        {id: "desk", name: "職員のPC", kind: "desk", x: 38, y: 50},
+        {id: "shared", name: "会議資料", kind: "shared", x: 63, y: 35},
+        {id: "vault", name: "住民情報", kind: "vault", x: 90, y: 50}
       ],
       path: ["desk", "shared", "vault"],
-      spawns: [
-        { time: 19, enemy: "narisuma", at: "phone", hint: "町長そっくりの顔と声で、動画通話がかかってきそうだ。" },
-        { time: 30, enemy: "kaginusumi", at: "web", hint: "前のステージで漏れたパスワードで、町のサイトにログインしようとする動きがある。" },
-        { time: 41, enemy: "uchigawa", at: "desk", hint: "一人の職員が、住民情報を大量に開いている。" },
-        { time: 41, enemy: "narisuma", at: "phone", hint: "町長から「至急、住民リストを送って」と動画通話が来そうだ。" },
-        { time: 63, enemy: "narisuma", at: "phone", hint: "また町長そっくりの動画通話がかかってきそうだ。" }
+      town: {safe: "職員は全員、町長の声に惑わされず住民情報を守った。", small: "町役場は誤送信に気づき、確認手順を見直した。", big: "なりすましによる被害が広がり、町役場に問い合わせが相次いだ。"},
+      goal: "偽の依頼を見破ろう",
+      cap: 3,
+      warn: 8,
+      waves: [
+        ["turibari", "kaginusumi"],
+        ["uchigawa"],
+        ["narisuma"],
+        ["kaginusumi", "narisuma"],
+        ["turibari", "kaginusumi", "uchigawa"]
+      ]
+    },
+    {
+      id: "finale",
+      level: 5,
+      name: "ステージ7：最終決戦・町役場",
+      place: "最終決戦・町役場",
+      boss: "mirage",
+      intro: "町民全員の情報を持つ町役場。2026年型の敵、ミラージュが現れた。",
+      unlock: ["airule"],
+      ults: [],
+      briefing: "第1形態は過去の敵、第2形態は偽の電話。最後は本人確認と社外AI対策の両方が必要だ。",
+      nodes: [
+        {id: "mail", name: "メール", kind: "entrance", x: 10, y: 20},
+        {id: "web", name: "町のサイト", kind: "entrance", x: 10, y: 50},
+        {id: "phone", name: "動画通話", kind: "entrance", x: 10, y: 80},
+        {id: "desk", name: "職員のPC", kind: "desk", x: 38, y: 50},
+        {id: "shared", name: "会議資料", kind: "shared", x: 63, y: 35},
+        {id: "vault", name: "住民情報", kind: "vault", x: 90, y: 50},
+        {id: "ai", name: "社外のAI", kind: "exit", x: 63, y: 85}
       ],
-      town: {
-        safe: "ミラージュの幻は消えた。偽の動画にだまされる人も、AIから情報が流れ出すこともなくなった。",
-        small: "偽の町長動画を信じた人が何人かいて、住民の情報が少し流れ出した。",
-        big: "偽の町長動画が町中に広まり、住民の情報が社外のAIから流れ出し続けた。何が本物かわからない町になってしまった。"
-      }
+      path: ["desk", "shared", "vault"],
+      town: {safe: "ミラージュの幻は消えた。偽の動画にだまされる人も、AIから情報が流れ出すこともなくなった。", small: "偽の町長動画を信じた人が何人かいて、住民の情報が少し流れ出した。", big: "偽の町長動画が町中に広まり、住民の情報が社外のAIから流れ出し続けた。何が本物かわからない町になってしまった。"},
+      goal: "ミラージュを倒そう",
+      cap: 3,
+      warn: 6,
+      waves: [
+        ["turibari", "kaginusumi", "uchigawa"],
+        ["narisuma"],
+        ["narisuma", "kaginusumi"]
+      ]
     }
   ],
 
@@ -435,7 +519,7 @@ window.LL_DATA = {
     split: { enemy: "uchigawa", at: "desk", place: "desk", pre: { shared: ["watch"] },
       sign: "中の人が怪しい動きをしている予兆が出て、見張りが間に合わないときは",
       after: "部屋を分けたので敵の足が遅くなり、その間に奥の見張りが追い出した。分けるだけでは追い出せないから、見張りと組み合わせよう。" },
-    verify: { enemy: "narisuma", at: "phone", stage: "hospital",
+    verify: { enemy: "narisuma", at: "phone", stage: "civic",
       sign: "上司や取引先を名乗る「至急」の電話がかかってきたら",
       after: "いつもの連絡先にかけ直して、偽物だと見抜けた。「すぐ対応する」を押すと、そのまま情報を送ってしまうよ。" },
     airule: { boss: "mirage",
@@ -460,11 +544,11 @@ window.LL_DATA = {
     { text: "上のゲージを見て。情報ゲージは、情報が漏れると減る。", wait: "next", focus: "hud" },
     { text: "業務ゲージは、守りを固めすぎて仕事が止まると減っていく。どちらかが0になったら負けだよ。", wait: "next", focus: "hud" },
     { text: "右上の予算は、時間とともにたまる。守りを置くと予算を使うよ。本番では、置いている守りに10秒ごとの維持費もかかるから、必要なときに必要な場所だけ守るのがコツ。", wait: "next", focus: "hud" },
-    { text: "右の「予兆」を見て。予約サイトに、合鍵を持った敵が来そうだ。「扉を閉める」を選んで、マップの「予約サイト」をタップしてみて。ボタンを押したまま「予約サイト」まで引っぱって、はなしても置けるよ。", wait: "place:door", only: ["door"] },
+    { text: "右の「予兆」を見て。予約サイトに、合鍵を持った敵が来そうだ。「扉を閉める」を選んで、マップの「予約サイト」をタップしてみて。ボタンを押したまま「予約サイト」まで引っぱって、はなしても置けるよ。", wait: "place:door", at: "web", only: ["door"] },
     { text: "扉を閉めると、そこからは入れない。でも予約サイトの仕事も止まるから、業務ゲージが少しずつ減っていくよ。それに、扉は敵を一度止めると役目を終えて外れる。時間を動かすから、敵がどうなるか見ていて。", wait: "block" },
-    { text: "合鍵の敵を止めた！扉は外れたね。同じ入口にまた敵が来たら、置き直そう。次の予兆を見て。今度の敵は最初から中にいる「見えない敵」だ。扉では止まらないよ。「見張りを置く」を選んで「店員さんの机」に置いてみて。", wait: "place:watch", only: ["watch"] },
+    { text: "合鍵の敵を止めた！扉は外れたね。同じ入口にまた敵が来たら、置き直そう。次の予兆を見て。今度は同じ敵がメールから来る。侵入されたあとの守りを試そう。「見張りを置く」を選んで「店員さんの机」に置いてみて。", wait: "place:watch", at: "desk", only: ["watch"] },
     { text: "見張りがあれば、潜んでいる敵を見つけて追い出せる。扉と見張り、守りを重ねるのが大事なんだ。", wait: "block" },
-    { text: "見えない敵も追い出せた！あとは時間いっぱいまで自由に守ってみて。使わない守りはタップで外せるよ。業務ゲージが減りすぎないように気をつけてね。", wait: "next" }
+    { text: "カギヌスミを追い出せた！あとは時間いっぱいまで自由に守ってみて。使わない守りはタップで外せるよ。業務ゲージが減りすぎないように気をつけてね。", wait: "next" }
   ],
 
   // スコアとランク（ステージをクリアしたときの評価）
