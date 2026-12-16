@@ -978,6 +978,7 @@ function drawMap() {
   let svg = `<defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#0f2730" stroke-width="1"/></pattern>
     <radialGradient id="glow"><stop offset="0" stop-color="#2ef2c0" stop-opacity=".12"/><stop offset="1" stop-color="#2ef2c0" stop-opacity="0"/></radialGradient></defs>
     <rect width="1000" height="560" fill="#04090c"/><rect width="1000" height="560" fill="url(#grid)"/><ellipse cx="500" cy="280" rx="520" ry="300" fill="url(#glow)"/>`;
+  svg += `<g id="clouds" pointer-events="none">${CLOUDS.map((c, i) => `<g data-c="${i}" opacity="${c.op}">${c.art}</g>`).join("")}</g>`;
   svg += edges.map(([a, b, ex]) => {
     const [x1, y1] = P(a), [x2, y2] = P(b), c = ex ? "#ff3b5c" : "#39c6ff";
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-opacity=".18" stroke-width="10"/>
@@ -1003,9 +1004,111 @@ function drawMap() {
   $("map").innerHTML = svg;
   S.mapDirty = false;
 }
+// 予兆の敵が、狙う場所へ直線で近づく（予兆の残り時間に合わせて進み、0秒で着く）
+// 出発点は場所ごとに、ほかの場所の箱に重ならない向きを選んで、予兆ごとに覚えておく
+function approachStart(k, n) {
+  S.appr = S.appr || {};
+  if (S.appr[k]) return S.appr[k];
+  const [cx, cy] = P(n);
+  const others = S.st.nodes.filter(m => m.id !== n.id).map(P);
+  const hits = (x, y) => others.some(([ox, oy]) => Math.abs(x - ox) < 96 && Math.abs(y - oy) < 50);
+  const cand = [];
+  for (let d = -165; d <= 180; d += 15) {
+    const a = d * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
+    let len = 0;
+    while (len < 340) { const x = cx + dx * (len + 10), y = cy + dy * (len + 10); if (x < 40 || x > 960 || y < 40 || y > 520 || hits(x, y)) break; len += 10; }
+    cand.push({ len, dx, dy, d });
+  }
+  // 長く引ける向きから順に。同じ場所に何体も来るときは、向きを変えて重ならないようにする
+  cand.sort((a, b) => b.len - a.len);
+  const used = Object.values(S.appr).filter(v => v.n === n.id).map(v => v.d);
+  const pick = cand.find(c => c.len >= 150 && used.every(u => Math.abs(u - c.d) >= 40)) || cand[used.length % cand.length];
+  return (S.appr[k] = { x: cx + pick.dx * pick.len, y: cy + pick.dy * pick.len, dx: pick.dx, dy: pick.dy, d: pick.d, n: n.id });
+}
+function drawApproach(list, reveal, win) {
+  return list.map(x => {
+    const n = node(x.s.at); if (!n) return "";
+    const A = approachStart(x.k, n), [cx, cy] = P(n);
+    const ex = cx + A.dx * 82, ey = cy + A.dy * 42; // 箱のふち
+    const left = Math.max(0, x.s.time - S.t), p = Math.max(0, Math.min(1, 1 - left / win));
+    const tx = A.x + (ex - A.x) * p, ty = A.y + (ey - A.y) * p;
+    const e = D.enemies[x.s.enemy], ok = x.state === "ready", c = ok ? "#2ef2c0" : reveal ? e.color : "#ff3b5c";
+    const sil = reveal ? "" : `style="filter:brightness(0) drop-shadow(0 0 3px ${c}) drop-shadow(0 0 1px ${c})"`;
+    return `<g pointer-events="none" opacity="${ok ? 0.55 : 0.95}">
+      <line x1="${A.x}" y1="${A.y}" x2="${tx}" y2="${ty}" stroke="${c}" stroke-width="2" stroke-opacity=".35"/>
+      <line x1="${tx}" y1="${ty}" x2="${ex}" y2="${ey}" stroke="${c}" stroke-width="2" stroke-dasharray="6 6" stroke-opacity=".8"/>
+      <circle cx="${ex}" cy="${ey}" r="5" fill="${c}"/>
+      <g ${sil}>${foeArt(x.s.enemy, 48, tx - 24, ty - 30)}</g>
+      <text x="${tx}" y="${ty + 34}" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${c}" stroke="#05080b" stroke-width="3" paint-order="stroke">${x.tag} ${ok ? "OK" : Math.ceil(left) + "s"}</text>${reveal ? `<text x="${tx}" y="${ty + 49}" text-anchor="middle" font-size="12" font-weight="700" fill="${c}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text>` : ""}</g>`;
+  }).join("");
+}
+// 背景の雲：記号を雲の形に並べたもの。ゆっくり右から左へ流れる
+const CLOUDS = (() => {
+  // 雲の形：平らな底の上に、丸いふくらみ（中心 cx, cy・半径 r。単位は文字の高さ）をいくつか重ねる
+  const T = [
+    [[2.6, -1.1, 1.9], [5.8, -2.4, 2.9], [9.6, -2.1, 2.6], [12.8, -1.1, 1.8]],
+    [[2.2, -0.9, 1.6], [5, -2, 2.4], [8, -1.2, 1.8]],
+    [[2.4, -1, 1.7], [5.4, -2.2, 2.4], [8.6, -2.8, 2.6], [11.8, -1.6, 2], [14.4, -0.8, 1.3]]
+  ];
+  const CW = 0.6, CH = 1.08; // 1文字の幅と行の高さ（文字の大きさ比）
+  const hash = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  // ふくらみの大きさがそれぞれ別のリズムで変わり、輪郭がもこもこ動く
+  const render = (c, t) => {
+    const Z = 2.2; // 細かい文字で描くため、形を拡大する
+    const bumps = T[c.k].map(([cx, cy, r], i) => [cx * Z, (cy - Math.sin(t * c.breath * 0.7 + i * 2.1 + c.ph) * 0.25) * Z, r * Z * (1 + 0.1 * Math.sin(t * c.breath + i * 1.7 + c.ph))]);
+    const W = Math.ceil(Math.max(...bumps.map(b => b[0] + b[2])) / CW) + 2, H = Math.ceil(Math.max(...bumps.map(b => b[2] - b[1])) / CH) + 1;
+    const inC = (x, y) => { const px = x * CW, py = y * CH; return bumps.some(([cx, cy, r]) => (px - cx) ** 2 + (py - cy) ** 2 <= r * r); };
+    // 底の行は、すぐ上の行の左端から右端までをつなげて平らにする
+    let lo = W, hi = -1; for (let x = 0; x < W; x++) if (inC(x, -1)) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    const at = (x, y) => y > 0 ? false : y === 0 ? x >= lo && x <= hi : inC(x, y);
+    // 濃さの層は使わない。同じ明るさの記号を、風の向き（右から左）に流れる波と、ゆっくり湧く渦に合わせて次々に入れ替える
+    const SEQ = "~-=+*x#%@&%#x*+=-";
+    let out = "";
+    for (let y = -H; y <= 0; y++) {
+      let line = "";
+      for (let x = 0; x < W; x++) {
+        if (!at(x, y)) { line += " "; continue; }
+        const flow = x * 0.35 + t * c.breath * 2.2;                       // 流れる波
+        const boil = Math.sin(x * 0.5 - y * 0.9 + t * c.breath * 1.3 + c.ph) * 2.5; // 湧き上がる渦
+        const k = Math.floor(flow + boil + y * 0.6 + hash(x, y, 0) * 0.7);
+        line += SEQ[((k % SEQ.length) + SEQ.length) % SEQ.length];
+      }
+      out += `<tspan x="0" dy="${7.6 * c.sc}">${line}</tspan>`;
+    }
+    return `<text font-family="${MONO}" font-size="${7 * c.sc}" fill="#9fe6ff" xml:space="preserve">${out}</text>`;
+  };
+  const list = [
+    { k: 0, sc: 1.1, y: 26, v: 9, x0: 120, op: .42, bob: 7, bs: .5, breath: 1.3, ph: 0 },
+    { k: 1, sc: 1.4, y: 150, v: 5, x0: 640, op: .3, bob: 10, bs: .3, breath: .9, ph: 2 },
+    { k: 2, sc: 1, y: 300, v: 7, x0: 380, op: .34, bob: 6, bs: .7, breath: 1.6, ph: 4 },
+    { k: 1, sc: 1.1, y: 380, v: 11, x0: 900, op: .38, bob: 8, bs: .45, breath: 1.1, ph: 1 },
+    { k: 0, sc: .9, y: 470, v: 4, x0: 60, op: .28, bob: 5, bs: .6, breath: 1.4, ph: 3 }
+  ];
+  list.forEach(c => (c.art = render(c, 0)));
+  list.render = render;
+  return list;
+})();
+// 雲の動き：横に流れながら、ゆっくり上下にゆれ、速さも少しずつ変わる。形と記号は0.125秒ごとに描き直す
+function moveClouds(now) {
+  const g = $("clouds"); if (!g) return;
+  const still = reduceMotion(), t = still ? 0 : now / 1000, redraw = !still && Math.floor(t * 8) !== moveClouds.step;
+  if (redraw) moveClouds.step = Math.floor(t * 8);
+  g.querySelectorAll("[data-c]").forEach(el => {
+    const c = CLOUDS[el.dataset.c];
+    const drift = c.x0 - t * c.v - Math.sin(t * c.bs * 0.6 + c.ph) * 40; // 風が強まったり弱まったり
+    const x = ((drift % 1400) + 1400) % 1400 - 300;
+    const y = c.y + Math.sin(t * c.bs + c.ph) * c.bob;
+    const sy = 1 + Math.sin(t * c.breath * 0.5 + c.ph) * 0.05;
+    el.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(2 - sy).toFixed(3)} ${sy.toFixed(3)})`);
+    if (redraw) el.innerHTML = CLOUDS.render(c, t);
+  });
+}
 function drawFoes() {
   const st = S.st, per = {}, at = {};
-  const badges = upcoming().pending.map(x => {
+  moveClouds(performance.now());
+  const up = upcoming();
+  const appr = drawApproach(up.pending, up.reveal, up.win);
+  const badges = up.pending.map(x => {
     const n = node(x.s.at), [nx, ny] = P(n), j = (at[n.id] = (at[n.id] || 0) + 1) - 1;
     const left = Math.max(0, Math.ceil(x.s.time - S.t)), bx = nx + 64 - j * 46, by = ny - 50;
     const c = x.state === "ready" ? "#2ef2c0" : "#ff3b5c";
@@ -1039,7 +1142,7 @@ function drawFoes() {
     for (let i = 0; i <= 6; i++) pts.push(`${cx - w - (i % 2 ? 7 : 0)},${cy + h - i * h / 3}`);
     return `<polygon points="${pts.join(" ")}" fill="none" stroke="#ff3b5c" stroke-width="2" opacity="${blink}" pointer-events="none"/>`;
   }).join("");
-  $("foes").innerHTML = jag + fx + badges + S.enemies.map(en => {
+  $("foes").innerHTML = appr + jag + fx + badges + S.enemies.map(en => {
     const a = node(st.path[en.i]), b = node(st.path[Math.min(en.i + 1, st.path.length - 1)]);
     const [x1, y1] = P(a), [x2, y2] = P(b), e = D.enemies[en.key];
     const k = where(en), i = (per[k] = (per[k] || 0) + 1) - 1;
