@@ -860,7 +860,7 @@ function selectStage() {
 function showBook() {
   modal(`<h3>敵の図鑑</h3><p>出会った敵が、ここに記録されます。</p><div class="book">${Object.entries(D.enemies).map(([k, e]) =>
     metFoes.has(k) ? `<div><div style="display:flex;gap:10px;align-items:center">${foePortrait(k, 72)}<b>${esc(e.name)}</b></div><small>${esc(e.quote || "")}</small><br>${esc(e.trait || e.method)}<br><span class="term">現実では：${esc(e.term)}</span></div>`
-      : `<div class="no"><b>？？？</b><br>まだ出会っていない</div>`).join("")}</div>
+      : `<div class="no"><b>？？？</b><br>まだ出会っていない</div>`).join("")}</div><p class="credit" style="font-size:.8em;opacity:.7">キャラクターイラスト：ChatGPT（OpenAI）の画像生成AIを使用して制作</p>
     <h3>必殺技の図鑑</h3><p>守りで敵を止めて覚醒させた必殺技が、ここに記録されます。</p><div class="book">${Object.entries(D.ultimates).map(([k, u]) =>
     book.has(k) ? `<div><b>${esc(u.name)}</b><br>${esc(u.real)}</div>` : `<div class="no"><b>？？？</b><br>まだ覚醒していない</div>`).join("")}</div>${back()}`);
   $("mBack").onclick = closeModal;
