@@ -137,7 +137,7 @@
       if (!state.avail.has(a.id)) continue;
       const places = state.st.nodes.filter(n => a.target.includes(n.kind));
       const fee = (data.rules.fees || {})[a.id];
-      const price = '（予算' + a.cost + (fee && !state.st.tutorial ? '・維持費' + fee + '/' + data.rules.feeEvery + '秒' : '') + '）';
+      const price = '（予算' + a.cost + (fee && !state.st.tutorial ? '・維持費' + fee + '/' + data.rules.feeEvery + '秒' : '') + ((data.rules.singleUse || []).includes(a.id) ? '・一度止めると外れる' : '') + '）';
       row(a.name, a.target.includes('global') ? '全体' : places.map(n => n.name).join(' ／ '), (targets[a.id] || a.desc) + price);
     }
     // 既存の一時停止判定を利用。ゲームの状態は書き換えない。

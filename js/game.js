@@ -131,7 +131,7 @@ function buildDrill(idx, keys) {
   });
   steps.push({ wait: "pages", pages: [`<h4>練習のまとめ</h4><h3>このパターンなら、この守り</h3>
     <ul>${keys.map(k => `<li>${esc(D.drills[k].sign)} → <b class="term">${esc(drillName(k))}</b></li>`).join("")}</ul>
-    <p>本番では、敵がいくつも重なってやって来る。予兆を見て、どのパターンかを見分けよう。</p><p>本番では、置いている守りに10秒ごとの維持費がかかる。予兆を見てから置き、敵が過ぎたら外して予算を残そう。</p>`],
+    <p>本番では、敵がいくつも重なってやって来る。予兆を見て、どのパターンかを見分けよう。</p><p>守りは一度敵を止めると外れる。同じ場面がまた来たら、置き直そう。</p><p>本番では、置いている守りに10秒ごとの維持費がかかる。予兆を見てから置き、敵が過ぎたら外して予算を残そう。</p>`],
     lastRow: `<button class="ok" id="dGo">本番を始める</button>`, end: true });
   return steps;
 }
@@ -389,8 +389,22 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
     if (S.skill[a] === R.skillToAwaken) { tip("awaken"); ultBanner(ULT_OF[a]); }
     if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? ACT[a].name : "確かめる"}」が必殺技「${D.ultimates[ULT_OF[a]].name}」に覚醒した。`);
   }
+  consume(how);
   const tw = curTut();
   if (tw && tw.wait === "block") { S.tut++; showTut(); }
+}
+// 一度止めると外れる守り（rules.singleUse）。必殺技が止めたときは外れない
+function consume(how) {
+  if (!(R.singleUse || []).includes(how) || on(how)) return;
+  if (ACT[how].target[0] === "global") { if (!S.globals.delete(how)) return; }
+  else {
+    const nid = S.fxNode && has(S.fxNode, how) ? S.fxNode : Object.keys(S.placed).find(id => has(id, how));
+    if (!nid) return;
+    S.placed[nid] = S.placed[nid].filter(a => a !== how);
+  }
+  S.mapNote = `「${ACT[how].name}」は敵を止めて外れた。また来たら置き直そう。`;
+  S.mapDirty = S.dirty = true;
+  tip("spent");
 }
 function leak(amount, enemyKey, extra) {
   hit(S.fxNode || S.st.path[S.st.path.length - 1], "leak");
@@ -793,12 +807,28 @@ function ready(sp) {
   }
   return false;
 }
+// 今その敵を止める予定の「一度で外れる守り」（同じ守りが二体目までは止められないことを予兆に出すため）
+function blockerOf(sp) {
+  const e = D.enemies[sp.enemy], at = sp.at, first = S.st.path[0], one = a => (R.singleUse || []).includes(a);
+  if (on("firewall")) return null;
+  const pick = (nid, a) => (one(a) && (nid === "*" ? S.globals.has(a) : has(nid, a)) ? nid + ":" + a : null);
+  switch (e.kind) {
+    case "key": return on("mfa") ? null : pick(at, "door") || pick(at, "mfa");
+    case "crack": return pick(at, "door");
+    case "ransom": return pick(at, "door") || (S.cracks.has(at) ? pick("*", "backup") : null);
+    case "insider": return pick(first, "watch");
+    case "open": return on("sweep") ? null : pick("shared", "patrol");
+    case "lost": return on("sweep") || on("encrypt") ? null : pick("*", "carry");
+  }
+  return null;
+}
 const SHOW = 3; // 対応済み・結果を残す秒数
 function upcoming() {
   const reveal = (S.timers.test || 0) > S.t || on("blackbox");
   const win = reveal ? 20 : warnSec();
   S.tags = S.tags || {}; S.tagN = S.tagN || 0;
   const list = [];
+  const used = new Set();
   S.spawns.forEach((s, k) => {
     let state;
     if (S.done.has(k)) {
@@ -808,7 +838,9 @@ function upcoming() {
       state = r.res;
     } else {
       if (s.time - S.t > win) return;
-      if (ready(s)) {
+      const b = ready(s) ? blockerOf(s) : null;
+      if (ready(s) && !(b && used.has(b))) {
+        if (b) used.add(b);
         if (S.readyAt[k] === undefined) S.readyAt[k] = S.t;
         if (S.t - S.readyAt[k] > SHOW) return; // 対応済みのまま数秒たったら、時間を待たずに消す
         state = "ready";
