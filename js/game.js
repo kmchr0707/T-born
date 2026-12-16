@@ -61,9 +61,12 @@ function buildSchedule(st) {
   return list.sort((a, b) => a.time - b.time);
 }
 
-function newStage(idx) {
+// opts: 練習のあとに本番を始めるとき（練習で会った敵と試した守りを渡す。飛ばしたときは {}）
+function newStage(idx, opts) {
   brief = null;
-  const st = D.stages[idx];
+  const real = D.stages[idx], keys = drillKeys(idx);
+  const drill = !opts && !real.tutorial && keys.length > 0 && (CFG.tutorial === "always" || !drilled.has(real.id));
+  const st = drill ? { ...real, name: "練習：" + real.place, tutorial: true, drill: true, time: 9999, spawns: [], crackEvery: 0, boss: null } : real;
   S = {
     idx, st, t: 0, info: R.info, work: R.work, budget: R.budgetStart, bAcc: 0,
     spawns: buildSchedule(st),
@@ -74,14 +77,80 @@ function newStage(idx) {
     avail: unlockedUpTo(idx), fx: [], fxNode: null, results: {}, readyAt: {}, introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
   };
   st.nodes.forEach(n => (S.placed[n.id] = []));
+  if (drill) { S.script = buildDrill(idx, keys); S.budget = R.budgetMax; }
+  if (opts && opts.met) { opts.met.forEach(k => S.introduced.add(k)); opts.acts.forEach(a => { S.explained.add(a); taught.add(a); }); }
   if (st.crackEvery) addCracks();
-  if (carryLeak > 0 && idx > 1) addLog("info", `前のステージで漏れた情報（${carryLeak}）が、この町のどこかで悪用されようとしている。漏洩は一度で終わらない。`);
-  addLog("info", st.intro + `　${st.time}秒間、守り切れば勝利。`);
+  if (drill) addLog("info", "練習中：新しい守りを一つずつ試してみよう。ここでは情報が漏れても負けにならない。");
+  else if (carryLeak > 0 && idx > 1) addLog("info", `前のステージで漏れた情報（${carryLeak}）が、この町のどこかで悪用されようとしている。漏洩は一度で終わらない。`);
+  if (!drill) addLog("info", st.intro + `　${st.time}秒間、守り切れば勝利。`);
   closeModal();
   $("title").hidden = true; $("game").hidden = false;
   showTut();
   drawMap(); renderSide();
   if (!st.tutorial) stageBriefing(idx);
+}
+
+// ステージ前の練習：そのステージで新しく使える守りを、ゲームの中で一回ずつ試す（D.drills）
+const drilled = new Set(store.get("drilled", []));
+const drillKeys = idx => {
+  const st = D.stages[idx], DR = D.drills || {};
+  return [...(st.unlock || []).filter(id => DR[id]), ...Object.keys(DR).filter(k => DR[k].stage === st.id)];
+};
+const drillName = k => k === "verify" ? "別の方法で確かめる" : ACT[k].name;
+function drillPage(k, i, n) {
+  const d = D.drills[k], foe = d.enemy || d.boss, e = D.enemies[foe], a = ACT[k];
+  const how = k === "verify" ? "電話のカードで「別の方法で確かめる」を押す" : a.target[0] === "global" ? `「${a.name}」のボタンを押す（場所は選ばない）` : `「${a.name}」を選んで、マップの「${node(d.place).name}」をタップして置く`;
+  return `<h4>練習 ${i} / ${n}</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(foe, 110)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>
+    <p><b>このパターン：</b>${esc(d.sign)}</p>
+    <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span><br>${esc(k === "verify" ? "いつもの連絡先にかけ直して、本物かどうか確かめる。" : a.desc)}</p>
+    <p><small>${esc(how)}</small></p>`;
+}
+function buildDrill(idx, keys) {
+  const st = D.stages[idx], n = keys.length, steps = [];
+  steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
+    <p>このステージから、新しい守りが使えるようになる。本番の前に、ゲームの中で一回ずつ試してみよう。</p>
+    <ul>${keys.map(k => `<li>${esc(drillName(k))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならない。</small></p>`],
+    lastRow: `<button class="ok" id="dGo">練習を始める</button><button id="dSkip">練習を飛ばして本番へ</button>` });
+  keys.forEach((k, i) => {
+    const d = D.drills[k], a = ACT[k], name = drillName(k);
+    steps.push({ wait: "pages", pages: [drillPage(k, i + 1, n)] });
+    if (k === "verify") steps.push({ setup: k, wait: "block", text: "時間を動かすよ。電話がかかってきたら、右に出るカードで「別の方法で確かめる」を押してみて。" });
+    else {
+      const where = d.place ? `マップの「${st.nodes.find(x => x.id === d.place).name}」をタップしてみて。` : "押してみて。";
+      steps.push({ setup: k, wait: "place:" + k, only: [k], at: d.place, text: `右の予兆を見て。${d.sign.replace(/は$/, "")}、「${name}」の出番だ。「${name}」を${d.place ? "選んで、" + where : where}` });
+      if (!d.noBlock) steps.push({ wait: "block", text: "時間を動かすよ。敵がどうなるか見ていて。" });
+    }
+    steps.push({ wait: "next", text: (d.noBlock ? "" : "止めた！") + d.after });
+  });
+  steps.push({ wait: "pages", pages: [`<h4>練習のまとめ</h4><h3>このパターンなら、この守り</h3>
+    <ul>${keys.map(k => `<li>${esc(D.drills[k].sign)} → <b class="term">${esc(drillName(k))}</b></li>`).join("")}</ul>
+    <p>本番では、敵がいくつも重なってやって来る。予兆を見て、どのパターンかを見分けよう。</p>`],
+    lastRow: `<button class="ok" id="dGo">本番を始める</button>`, end: true });
+  return steps;
+}
+// 練習の一場面を用意する（前の練習の守りや敵は片づける）
+function drillSetup(k) {
+  const d = D.drills[k], first = S.st.path[0];
+  Object.keys(S.placed).forEach(id => (S.placed[id] = []));
+  S.globals.clear(); S.enemies = []; S.frozen.clear(); S.cracks.clear(); S.reqs = [];
+  S.timers = { patch: {}, train: {}, test: 0 }; S.active = {};
+  S.spawns = []; S.done = new Set(); S.results = {}; S.readyAt = {}; S.tags = {}; S.tagN = 0;
+  S.st.boss = d.boss || null; S.bossHp = d.boss ? D.enemies[d.boss].hp : 0; S.aiAcc = 0; S.aiBlocked = false;
+  S.budget = R.budgetMax; S.sel = null; S.info = Math.max(S.info, 60); S.work = Math.max(S.work, 60);
+  (d.cracks || []).forEach(id => S.cracks.add(id));
+  Object.entries(d.pre || {}).forEach(([id, l]) => (S.placed[id] = [...l]));
+  if (d.enemy) {
+    const real = D.stages[S.idx], sp = real.spawns.find(x => x.enemy === d.enemy) || {};
+    const lead = d.noBlock ? warnSec() + 6 : k === "verify" ? 2 : 3;
+    S.spawns.push({ time: S.t + lead, enemy: d.enemy, at: d.at || first, hint: sp.hint || D.enemies[d.enemy].method });
+  }
+  S.mapDirty = S.dirty = true;
+}
+function endDrill(skip) {
+  const idx = S.idx, keys = drillKeys(idx);
+  drilled.add(D.stages[idx].id); store.set("drilled", [...drilled]);
+  $("tut").hidden = true;
+  newStage(idx, skip ? {} : { met: keys.map(k => D.drills[k].enemy || D.drills[k].boss), acts: keys });
 }
 
 // そのステージまでに解放された守り（ステージの unlock を前から順に足していく）
@@ -196,11 +265,11 @@ function stageBriefing(idx) {
      <p>危険度 <b class="term">${"★".repeat(lvN)}${"☆".repeat(Math.max(0, lvMax - lvN))}</b><br><small>${esc(levelOf(st).note || "")}</small></p>`
   ];
   // 最初から効いてくるボスと、特定の敵に結びつかない守りだけは、始める前に説明する
-  if (st.boss && !seenBefore(idx).has(st.boss)) {
+  if (st.boss && !seenBefore(idx).has(st.boss) && !S.introduced.has(st.boss)) {
     const e = D.enemies[st.boss];
     meet(st.boss);
     pages.push(`<h4>ボス登場</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(st.boss, 140)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div><p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>`);
-    newCounters(st, st.boss).forEach(id => { pages.push(actPage(ACT[id], "ボスに効く守り")); S.explained.add(id); });
+    newCounters(st, st.boss).filter(id => !S.explained.has(id)).forEach(id => { pages.push(actPage(ACT[id], "ボスに効く守り")); S.explained.add(id); });
   }
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
   brief = { pages, i: 0 };
@@ -238,7 +307,7 @@ function showBrief() {
   const n = brief.pages.length, last = brief.i === n - 1;
   const back = brief.i > 0 ? `<button id="bBack">もどる</button>` : "";
   const row = last && brief.lastRow ? `<div class="row">${back}${brief.lastRow}</div>`
-    : `<div class="row">${back}<button class="ok" id="bGo">${last ? "はじめる" : "次へ"}</button>
+    : `<div class="row">${back}<button class="ok" id="bGo">${last ? brief.goLabel || "はじめる" : "次へ"}</button>
     <small style="align-self:center;opacity:.7">${brief.i + 1} / ${n}　クリック・Enter・タップで進む</small></div>`;
   modal(`<div id="bPage">${brief.pages[brief.i]}</div>${row}`);
   $("bPage").querySelectorAll("h3,h4,p,li,.town").forEach((el, k) => pop(el, Math.min(k, 8) * 90));
@@ -251,7 +320,7 @@ function briefNext() {
   if (!brief) return;
   if (brief.i < brief.pages.length - 1) { brief.i++; showBrief(); }
   else if (brief.lastRow) { const b = $("mbox").querySelector(".row button.ok"); if (b) b.click(); }
-  else { brief = null; closeModal(); }
+  else { const d = brief.done; brief = null; closeModal(); if (d) d(); }
 }
 $("mbox").addEventListener("click", ev => { if (brief && !ev.target.closest("button")) briefNext(); });
 
@@ -316,6 +385,8 @@ function leak(amount, enemyKey, extra) {
   addLog("leak", `${e.name}：${extra || e.win}（情報 -${n}）`, e.term, undefined, { key: enemyKey, n });
   tip("leak");
   flash();
+  const tw = curTut();
+  if (S.st.drill && tw && tw.wait === "block") S.drillRetry = true;
 }
 function flash() { const b = $("board"); b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit"); }
 const vaultRate = () => (on("encrypt") ? 0 : (S.st.nodes.some(n => n.kind === "vault" && has(n.id, "encrypt")) ? D.damage.encryptRate : 1));
@@ -424,6 +495,15 @@ function tick(dt) {
   if (st.crackEvery && S.t >= S.nextCrack) { S.nextCrack += st.crackEvery; addCracks(); }
   S.reqs.filter(q => S.t >= q.until).forEach(q => answer(q.id, false, true));
   for (const k in S.active) if (S.active[k] <= S.t) { delete S.active[k]; S.dirty = true; }
+  if (S.st.drill) {
+    S.info = Math.max(S.info, 30); S.work = Math.max(S.work, 30);
+    if (S.drillRetry) {
+      S.drillRetry = false;
+      while (S.tut > 0 && !script()[S.tut].setup) S.tut--;
+      S.setupAt = -1; S.retried = S.tut; showTut(); S.mapNote = "うまく止められなかった。もう一度やってみよう。";
+      return;
+    }
+  }
   if (S.info <= 0 || S.work <= 0) return gameOver();
   introCheck();
   if (S.t >= st.time && !S.reqs.length && !curTut()) return finish();
@@ -550,6 +630,7 @@ function clickNode(id) {
     return;
   }
   if (!a.target.includes(n.kind)) { S.mapNote = `「${a.name}」は${n.name}には置けない。`; S.dirty = true; return; }
+  if (tw && tw.at && tw.wait === "place:" + a.id && id !== tw.at) { S.mapNote = `練習では「${node(tw.at).name}」に置いてみよう。`; S.dirty = true; return; }
   if (S.budget < a.cost) { S.mapNote = "予算が足りない。少し待つと予算がたまる。"; S.dirty = true; return; }
   if (a.once !== undefined) {
     S.budget -= a.cost; S.work -= a.once;
@@ -571,6 +652,8 @@ function clickAction(id) {
       S.budget -= a.cost; S.work -= a.once; S.timers.test = S.t + a.duration; S.mapNote = "外から試して、この先の敵の動きがわかった。";
     } else if (S.globals.has(id)) { S.globals.delete(id); S.mapNote = `「${a.name}」をやめた。`; }
     else { if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; } S.budget -= a.cost; S.globals.add(id); S.mapNote = `「${a.name}」を始めた。`; }
+    const tw = curTut();
+    if (tw && tw.wait === "place:" + id && (a.once !== undefined || S.globals.has(id))) { S.tut++; showTut(); }
     S.sel = null; S.dirty = true; return;
   }
   S.sel = S.sel === id ? null : id;
@@ -592,16 +675,29 @@ function useUlt(src) {
   clearTimeout(useUlt.tm); useUlt.tm = setTimeout(() => (c.hidden = true), 2600);
 }
 
-function curTut() { return S && S.tut >= 0 && S.tut < D.tutorial.length ? D.tutorial[S.tut] : null; }
+const script = () => (S && S.script) || D.tutorial;
+function curTut() { return S && S.tut >= 0 && S.tut < script().length ? script()[S.tut] : null; }
 function showTut() {
   const t = curTut(), box = $("tut");
   document.querySelectorAll(".focus").forEach(el => el.classList.remove("focus"));
   S.dirty = true;
   if (!t) { box.hidden = true; return; }
-  box.hidden = false; typeText($("tutText"), t.text);
+  if (t.setup && S.setupAt !== S.tut) { S.setupAt = S.tut; drillSetup(t.setup); }
+  if (t.wait === "pages") {
+    box.hidden = true;
+    if (brief) return;
+    const go = () => { brief = null; closeModal(); if (t.end) return endDrill(false); S.tut++; showTut(); };
+    brief = { pages: t.pages, i: 0, done: go, goLabel: "やってみる" };
+    if (t.lastRow) {
+      brief.lastRow = t.lastRow;
+      brief.bind = () => { $("dGo").onclick = go; if ($("dSkip")) $("dSkip").onclick = () => { brief = null; closeModal(); endDrill(true); }; };
+    }
+    showBrief(); return;
+  }
+  box.hidden = false; typeText($("tutText"), (S.retried === S.tut ? "うまく止められなかった。もう一度！ " : "") + t.text);
   pop(box.querySelector(".tutbox"), 0);
   $("tutNext").hidden = t.wait !== "next";
-  $("tutNext").textContent = S.tut === D.tutorial.length - 1 ? "はじめる" : "次へ";
+  $("tutNext").textContent = S.tut === script().length - 1 ? "はじめる" : "次へ";
   if (t.focus && $(t.focus)) $(t.focus).classList.add("focus");
 }
 function tutAdvance() {
@@ -694,7 +790,7 @@ function renderSide() {
   const only = tw && tw.only;
   $("actions").innerHTML = avail().map(a => {
     const act = a.target[0] === "global" ? S.globals.has(a.id) : anyPlaced(a.id);
-    const dis = S.over || (tw && (tw.wait === "next" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
+    const dis = S.over || (tw && (tw.wait === "next" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
     const cost = `予算${a.cost}` + (a.upkeep ? `・業務-${a.upkeep}ずつ` : a.once ? `・業務-${a.once}` : "");
     return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}">${esc(a.name)}${(S.skill[a.id] || 0) >= R.skillToAwaken ? ` <b style="color:var(--gold)">★</b>` : ""}<small>${cost}</small></button>`;
   }).join("");
@@ -725,7 +821,7 @@ function renderSide() {
 function renderLive() {
   const g = (id, v) => { const el = $(id); el.querySelector("i").style.width = Math.max(0, v) + "%"; el.querySelector("em").textContent = Math.max(0, Math.round(v)); };
   g("gInfo", S.info); g("gWork", S.work);
-  $("time").textContent = clock(Math.max(0, S.st.time - S.t));
+  $("time").textContent = S.st.drill ? "練習中" : clock(Math.max(0, S.st.time - S.t));
   $("bfill").style.width = (S.budget >= R.budgetMax ? 100 : S.bAcc / R.budgetEvery * 100) + "%";
   drawFoes();
 }
@@ -870,7 +966,7 @@ function settings(ret) {
   modal(`<h3>設定</h3><form class="set" id="setForm">
     <fieldset><legend>むずかしさ</legend>${radio("diff", Object.entries(DIFF).map(([k, d]) => [k, d.name]))}</fieldset>
     <fieldset><legend>ゲームの速さ</legend>${radio("speed", [[0.75, "ゆっくり"], [1, "ふつう"], [1.25, "はやい"]])}</fieldset>
-    <fieldset><legend>チュートリアル</legend>${radio("tutorial", [["auto", "はじめての時だけ"], ["always", "毎回見る"]])}</fieldset>
+    <fieldset><legend>チュートリアルと守りの練習</legend>${radio("tutorial", [["auto", "はじめての時だけ"], ["always", "毎回見る"]])}</fieldset>
     <fieldset><legend>画面の走査線</legend>${radio("scan", [[true, "あり"], [false, "なし"]])}</fieldset>
   </form><div class="row"><button class="ok" id="mBack">決定</button></div>`);
   $("setForm").onchange = ev => {
