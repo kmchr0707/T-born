@@ -74,7 +74,7 @@ function newStage(idx, opts) {
     cracks: new Set(), enemies: [], frozen: new Set(), active: {}, skill: {},
     log: [], leaked: 0, done: new Set(), reqs: [], over: false, sel: null,
     bossHp: st.boss ? D.enemies[st.boss].hp : 0, aiAcc: 0, aiBlocked: false,
-    avail: unlockedUpTo(idx), fx: [], fxNode: null, results: {}, readyAt: {}, introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
+    avail: unlockedUpTo(idx), ults: ultsUpTo(idx), fx: [], fxNode: null, results: {}, readyAt: {}, introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
   };
   st.nodes.forEach(n => (S.placed[n.id] = []));
   if (drill) { S.script = buildDrill(idx, keys); S.budget = R.budgetMax; }
@@ -160,6 +160,13 @@ function unlockedUpTo(idx) {
   return set;
 }
 const avail = () => D.actions.filter(a => S.avail.has(a.id));
+// そのステージまでに覚醒できるようになった必殺技（ステージの ults を前から順に足していく）
+function ultsUpTo(idx) {
+  const set = new Set();
+  D.stages.slice(0, idx + 1).forEach(st => (st.ults || []).forEach(u => set.add(u)));
+  return set;
+}
+const ultSrc = u => Object.keys(ULT_OF).find(s => ULT_OF[s] === u);
 
 // ステージの前の説明：1枚ずつ、クリック・Enter・タップで進む
 let brief = null;
@@ -272,6 +279,8 @@ function stageBriefing(idx) {
     newCounters(st, st.boss).filter(id => !S.explained.has(id)).forEach(id => { pages.push(actPage(ACT[id], "ボスに効く守り")); S.explained.add(id); });
   }
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
+  const nu = (st.ults || []).filter(u => D.ultimates[u]);
+  if (nu.length) pages[0] += `<p><b style="color:var(--gold)">新しく覚醒できる必殺技：</b>${nu.map(u => { const s = ultSrc(u); return `${esc(D.ultimates[u].name)}（「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止めると覚醒）`; }).join("、")}</p>`;
   brief = { pages, i: 0 };
   showBrief();
 }
@@ -362,13 +371,13 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   if (S.fxNode) hit(S.fxNode, "guard");
   const e = D.enemies[enemyKey];
   const GEN = { watch: `見張りが、潜んでいた${e.name}を見つけて追い出した。`, soc: "監視センターが、ネットワーク中の敵を見つけて追い出した。",
-    encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
+    encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", sweep: "一斉パトロールが、設定ミスや置き忘れをまとめて見つけて直した。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
   const text = (e.block && e.block[how]) || GEN[how] || "守りが敵を止めた。";
   const term = (ACT[how] && ACT[how].term) || (D.ultimates[how] && D.ultimates[how].name) || (how === "verify" ? "本人確認" : "");
   const head = how === "airule" ? `${e.name}の「社外のAIへの流出」を止めた。` : `${e.name}を止めた。`;
   if (!quiet) addLog("block", head + text, term, en, { key: enemyKey, how });
   const a = viaAction || how;
-  if (ULT_OF[a]) {
+  if (ULT_OF[a] && S.ults.has(ULT_OF[a])) {
     S.skill[a] = (S.skill[a] || 0) + 1;
     if (S.skill[a] === R.skillToAwaken) { tip("awaken"); ultBanner(ULT_OF[a]); }
     if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? ACT[a].name : "確かめる"}」が必殺技「${D.ultimates[ULT_OF[a]].name}」に覚醒した。`);
@@ -429,9 +438,11 @@ function spawnAt(sp) {
       if (has(first, "watch")) { mk(true); return; }
       return enter(true, "誰かが中で怪しい動きをしている気配がする。");
     case "open":
+      if (on("sweep")) return blocked(key, "sweep", "sweep");
       if (has("shared", "patrol")) return blocked(key, "patrol");
       return leak(D.damage.open, key);
     case "lost":
+      if (on("sweep")) return blocked(key, "sweep", "sweep");
       if (S.globals.has("carry")) return blocked(key, "carry");
       if (vaultRate() < 1) { const r = vaultRate(); blocked(key, "encrypt", "encrypt", r > 0); if (r > 0) leak(D.damage.lost * r, key, "端末の中身は隠されていたが、少しだけ情報が読まれた。"); return; }
       return leak(D.damage.lost, key);
@@ -722,8 +733,8 @@ function ready(sp) {
     case "crack": return gate || (!S.cracks.has(at) && ((S.timers.patch[at] || 0) > sp.time || on("zeroday") || on("blackbox") || !S.st.crackEvery));
     case "ransom": return gate || S.globals.has("backup") || (!S.cracks.has(at) && ((S.timers.patch[at] || 0) > sp.time || !S.st.crackEvery));
     case "insider": return has(first, "watch");
-    case "open": return has("shared", "patrol");
-    case "lost": return S.globals.has("carry") || on("encrypt");
+    case "open": return has("shared", "patrol") || on("sweep");
+    case "lost": return S.globals.has("carry") || on("encrypt") || on("sweep");
     case "spoof": return on("deepfake") || (S.st.boss && S.bossHp === 0);
   }
   return false;
