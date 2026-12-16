@@ -456,7 +456,7 @@ const where = en => S.st.path[en.p < 0.5 ? en.i : Math.min(en.i + 1, S.st.path.l
 const regenSec = () => LV().regen || R.budgetEvery;
 // クールタイム：のこり秒数（チュートリアルと練習では 0）
 const coolLeft = id => (S.st.tutorial ? 0 : Math.max(0, ((S.cool || {})[id] || 0) - S.t));
-const startCool = id => { const c = (R.cooldowns || {})[id]; if (c && !S.st.tutorial) { S.cool = S.cool || {}; S.cool[id] = S.t + c; } };
+const startCool = id => { const c = R.cooldown; if (c && !S.st.tutorial) { S.cool = S.cool || {}; S.cool[id] = S.t + c; } };
 const incomeRate = () => 0.4 + 0.6 * Math.max(0, Math.min(100, S.work)) / 100;
 // 今置いている守りの維持費（feeEvery 秒ごと）。置いた順に並べる
 function feeList() {

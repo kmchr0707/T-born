@@ -15,8 +15,8 @@ window.LL_DATA = {
     // 守りを置きっぱなしにすると予算が減り続け、払えなくなると古い守りから外れていく
     feeEvery: 10,
     fees: { door: 1, mfa: 1, watch: 1, split: 1, encrypt: 1, backup: 1, patrol: 1, carry: 1, airule: 1 },
-    // クールタイム：守りを一度使うと、同じ守りを次に使えるまでの秒数（チュートリアルと練習では使わない）
-    cooldowns: { door: 4, mfa: 4, watch: 4, split: 5, encrypt: 6, backup: 8, patrol: 4, train: 8, patch: 5, test: 15, carry: 6, airule: 6 },
+    // クールタイム：守りを一度使うと、同じ守りを次に使えるまでの秒数（全部の守りで共通。チュートリアルと練習では使わない）
+    cooldown: 5,
     workRegen: 1,       // 10秒ごとに回復する業務ゲージ
     skillToAwaken: 2,   // 必殺技に覚醒するまでに必要な「止めた回数」
     warnSec: 8,         // 敵が来る何秒前に予兆を出すか
