@@ -1011,41 +1011,62 @@ function drawApproach(list, reveal, win) {
 }
 // 背景の雲：記号を雲の形に並べたもの。ゆっくり右から左へ流れる
 const CLOUDS = (() => {
-  let r = 7; const R = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   const SYM = "+*#=~01:";
   const T = [
     ["       ####           ", "    ##########  ####  ", "  #################### ", " ######################", "######################", " #################### "],
     ["         ###      ", "   ###  #######   ", "  ##############  ", " ################ ", "##################", "  ##############  "],
     ["     ####     ", "  ##########  ", " ############ ", "##############", "  ##########  "]
   ];
-  const make = (k, scale) => {
-    const m = T[k]; let t = "";
-    const at = (x, y) => (m[y] && m[y][x] === "#");
-    m.forEach((row, y) => {
+  // 時刻と場所から決まる乱数（同じ時刻なら同じ文字になる）
+  const hash = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  // ふちがふくらんだり、しぼんだりして形が少しずつ変わる。中の記号はちらちら入れ替わる
+  const render = (c, t) => {
+    const m = T[c.k], at = (x, y) => (m[y] && m[y][x] === "#"), step = Math.floor(t * 4);
+    let out = "";
+    for (let y = -1; y <= m.length; y++) {
       let line = "";
-      for (let x = 0; x < row.length; x++) {
-        if (!at(x, y)) { line += " "; continue; }
-        const edge = !at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1);
-        line += edge ? ".:'"[Math.floor(R() * 3)] : SYM[Math.floor(R() * SYM.length)];
+      const w = Math.max(...m.map(r => r.length)) + 2;
+      for (let x = -1; x < w; x++) {
+        const inside = at(x, y);
+        const near = !inside && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1));
+        const puff = Math.sin(t * c.breath + x * 0.55 + y * 1.3 + c.ph) > 0.35; // ふくらむところ
+        if (inside) {
+          const edge = !at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1) || !at(x, y + 1);
+          const shrink = edge && Math.sin(t * c.breath + x * 0.7 - y + c.ph) < -0.55; // しぼむところ
+          if (shrink) { line += " "; continue; }
+          const flick = hash(x, y, step + c.ph * 10);
+          line += edge ? ".:'"[Math.floor(flick * 3)] : SYM[Math.floor(flick * SYM.length)];
+        } else if (near && puff) line += "·.'"[Math.floor(hash(x, y, step) * 3)];
+        else line += " ";
       }
-      t += `<tspan x="0" dy="${13 * scale}">${line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</tspan>`;
-    });
-    return `<text font-family="${MONO}" font-size="${12 * scale}" fill="#7fdcff" xml:space="preserve">${t}</text>`;
+      out += `<tspan x="0" dy="${13 * c.sc}">${line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</tspan>`;
+    }
+    return `<text font-family="${MONO}" font-size="${12 * c.sc}" fill="#7fdcff" xml:space="preserve">${out}</text>`;
   };
-  return [
-    { y: 26, v: 9, x0: 120, op: .3, art: make(0, 1.1) },
-    { y: 150, v: 5, x0: 640, op: .2, art: make(1, 1.4) },
-    { y: 300, v: 7, x0: 380, op: .22, art: make(2, 1) },
-    { y: 380, v: 11, x0: 900, op: .26, art: make(1, 1.1) },
-    { y: 470, v: 4, x0: 60, op: .18, art: make(0, .9) }
+  const list = [
+    { k: 0, sc: 1.1, y: 26, v: 9, x0: 120, op: .3, bob: 7, bs: .5, breath: 1.3, ph: 0 },
+    { k: 1, sc: 1.4, y: 150, v: 5, x0: 640, op: .2, bob: 10, bs: .3, breath: .9, ph: 2 },
+    { k: 2, sc: 1, y: 300, v: 7, x0: 380, op: .22, bob: 6, bs: .7, breath: 1.6, ph: 4 },
+    { k: 1, sc: 1.1, y: 380, v: 11, x0: 900, op: .26, bob: 8, bs: .45, breath: 1.1, ph: 1 },
+    { k: 0, sc: .9, y: 470, v: 4, x0: 60, op: .18, bob: 5, bs: .6, breath: 1.4, ph: 3 }
   ];
+  list.forEach(c => (c.art = render(c, 0)));
+  list.render = render;
+  return list;
 })();
+// 雲の動き：横に流れながら、ゆっくり上下にゆれ、速さも少しずつ変わる。形と記号は0.25秒ごとに描き直す
 function moveClouds(now) {
   const g = $("clouds"); if (!g) return;
-  const t = reduceMotion() ? 0 : now / 1000;
+  const still = reduceMotion(), t = still ? 0 : now / 1000, redraw = !still && Math.floor(t * 4) !== moveClouds.step;
+  if (redraw) moveClouds.step = Math.floor(t * 4);
   g.querySelectorAll("[data-c]").forEach(el => {
-    const c = CLOUDS[el.dataset.c], x = ((c.x0 - t * c.v) % 1400 + 1400) % 1400 - 300;
-    el.setAttribute("transform", `translate(${x.toFixed(1)} ${c.y})`);
+    const c = CLOUDS[el.dataset.c];
+    const drift = c.x0 - t * c.v - Math.sin(t * c.bs * 0.6 + c.ph) * 40; // 風が強まったり弱まったり
+    const x = ((drift % 1400) + 1400) % 1400 - 300;
+    const y = c.y + Math.sin(t * c.bs + c.ph) * c.bob;
+    const sy = 1 + Math.sin(t * c.breath * 0.5 + c.ph) * 0.05;
+    el.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(2 - sy).toFixed(3)} ${sy.toFixed(3)})`);
+    if (redraw) el.innerHTML = CLOUDS.render(c, t);
   });
 }
 function drawFoes() {
