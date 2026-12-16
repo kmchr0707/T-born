@@ -970,9 +970,49 @@ function drawMap() {
   $("map").innerHTML = svg;
   S.mapDirty = false;
 }
+// 予兆の敵が、狙う場所へ直線で近づく（予兆の残り時間に合わせて進み、0秒で着く）
+// 出発点は場所ごとに、ほかの場所の箱に重ならない向きを選んで、予兆ごとに覚えておく
+function approachStart(k, n) {
+  S.appr = S.appr || {};
+  if (S.appr[k]) return S.appr[k];
+  const [cx, cy] = P(n);
+  const others = S.st.nodes.filter(m => m.id !== n.id).map(P);
+  const hits = (x, y) => others.some(([ox, oy]) => Math.abs(x - ox) < 96 && Math.abs(y - oy) < 50);
+  const cand = [];
+  for (let d = -165; d <= 180; d += 15) {
+    const a = d * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
+    let len = 0;
+    while (len < 340) { const x = cx + dx * (len + 10), y = cy + dy * (len + 10); if (x < 40 || x > 960 || y < 40 || y > 520 || hits(x, y)) break; len += 10; }
+    cand.push({ len, dx, dy, d });
+  }
+  // 長く引ける向きから順に。同じ場所に何体も来るときは、向きを変えて重ならないようにする
+  cand.sort((a, b) => b.len - a.len);
+  const used = Object.values(S.appr).filter(v => v.n === n.id).map(v => v.d);
+  const pick = cand.find(c => c.len >= 150 && used.every(u => Math.abs(u - c.d) >= 40)) || cand[used.length % cand.length];
+  return (S.appr[k] = { x: cx + pick.dx * pick.len, y: cy + pick.dy * pick.len, dx: pick.dx, dy: pick.dy, d: pick.d, n: n.id });
+}
+function drawApproach(list, reveal, win) {
+  return list.map(x => {
+    const n = node(x.s.at); if (!n) return "";
+    const A = approachStart(x.k, n), [cx, cy] = P(n);
+    const ex = cx + A.dx * 82, ey = cy + A.dy * 42; // 箱のふち
+    const left = Math.max(0, x.s.time - S.t), p = Math.max(0, Math.min(1, 1 - left / win));
+    const tx = A.x + (ex - A.x) * p, ty = A.y + (ey - A.y) * p;
+    const e = D.enemies[x.s.enemy], ok = x.state === "ready", c = ok ? "#2ef2c0" : reveal ? e.color : "#ff3b5c";
+    const sil = reveal ? "" : `style="filter:brightness(0) drop-shadow(0 0 3px ${c}) drop-shadow(0 0 1px ${c})"`;
+    return `<g pointer-events="none" opacity="${ok ? 0.55 : 0.95}">
+      <line x1="${A.x}" y1="${A.y}" x2="${tx}" y2="${ty}" stroke="${c}" stroke-width="2" stroke-opacity=".35"/>
+      <line x1="${tx}" y1="${ty}" x2="${ex}" y2="${ey}" stroke="${c}" stroke-width="2" stroke-dasharray="6 6" stroke-opacity=".8"/>
+      <circle cx="${ex}" cy="${ey}" r="5" fill="${c}"/>
+      <g ${sil}>${foeArt(x.s.enemy, 48, tx - 24, ty - 30)}</g>
+      <text x="${tx}" y="${ty + 34}" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${c}" stroke="#05080b" stroke-width="3" paint-order="stroke">${x.tag} ${ok ? "OK" : Math.ceil(left) + "s"}</text>${reveal ? `<text x="${tx}" y="${ty + 49}" text-anchor="middle" font-size="12" font-weight="700" fill="${c}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text>` : ""}</g>`;
+  }).join("");
+}
 function drawFoes() {
   const st = S.st, per = {}, at = {};
-  const badges = upcoming().pending.map(x => {
+  const up = upcoming();
+  const appr = drawApproach(up.pending, up.reveal, up.win);
+  const badges = up.pending.map(x => {
     const n = node(x.s.at), [nx, ny] = P(n), j = (at[n.id] = (at[n.id] || 0) + 1) - 1;
     const left = Math.max(0, Math.ceil(x.s.time - S.t)), bx = nx + 64 - j * 46, by = ny - 50;
     const c = x.state === "ready" ? "#2ef2c0" : "#ff3b5c";
@@ -1006,7 +1046,7 @@ function drawFoes() {
     for (let i = 0; i <= 6; i++) pts.push(`${cx - w - (i % 2 ? 7 : 0)},${cy + h - i * h / 3}`);
     return `<polygon points="${pts.join(" ")}" fill="none" stroke="#ff3b5c" stroke-width="2" opacity="${blink}" pointer-events="none"/>`;
   }).join("");
-  $("foes").innerHTML = jag + fx + badges + S.enemies.map(en => {
+  $("foes").innerHTML = appr + jag + fx + badges + S.enemies.map(en => {
     const a = node(st.path[en.i]), b = node(st.path[Math.min(en.i + 1, st.path.length - 1)]);
     const [x1, y1] = P(a), [x2, y2] = P(b), e = D.enemies[en.key];
     const k = where(en), i = (per[k] = (per[k] || 0) + 1) - 1;
