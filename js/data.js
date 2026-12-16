@@ -75,7 +75,7 @@ window.LL_DATA = {
       term: "バックアップ", ult: "restore" },
     { id: "patrol", name: "見回る", target: ["shared"], cost: 1, upkeep: 0,
       desc: "開けっぱなしの共有リンクを見つけて閉じる。",
-      term: "設定の見直し" },
+      term: "設定の見直し", ult: "sweep" },
     { id: "train", name: "練習する", target: ["desk"], cost: 1, once: 5, duration: 30,
       desc: "30秒の間、その机の社員がだましのメールにかからなくなる。練習中は仕事が少し止まる。",
       term: "セキュリティ訓練" },
@@ -98,6 +98,9 @@ window.LL_DATA = {
     mfa: { name: "多要素認証", sec: 999,
       desc: "このステージの間、合鍵による侵入をすべて無効にする。",
       real: "パスワードに加えてスマホでの確認などを求めるので、盗まれたパスワードだけでは入れません。" },
+    sweep: { name: "一斉パトロール", sec: 30,
+      desc: "30秒の間、町じゅうの共有リンクと持ち歩く端末をまとめて点検し、設定ミスや置き忘れによる漏洩を止める。",
+      real: "クラウドの設定をまとめて自動で点検する仕組み（CSPM）のように、人の見落としを仕組みで見つけます。" },
     zeroday: { name: "ゼロデイパッチ", sec: 45,
       desc: "すべてのひびを消し、45秒の間ひびができなくなる。",
       real: "弱点が見つかったらすぐ更新することで、攻撃に使われる前に穴をふさげます。" },
@@ -216,6 +219,7 @@ window.LL_DATA = {
   // level: 危険度（rules.levels の何番目か。1〜5）
   // time: ステージの長さ（秒） / crackEvery: ひびができる間隔（秒）
   // unlock: このステージから使えるようになる守り（前のステージの分はそのまま使える）
+  // ults: このステージから覚醒できるようになる必殺技（ultimates のキー。前のステージの分もそのまま使える）
   // briefing: ステージの前の説明に添える一言
   // spawns: time: 何秒後に来るか / enemy / at: 入口 / hint: 予兆
   // town: 「その後の町」の文章（守り切れた / 少し漏れた / たくさん漏れた）
@@ -223,7 +227,7 @@ window.LL_DATA = {
     {
       id: "tutorial", level: 1, name: "見習い初日：町のパン屋さん", place: "町のパン屋さん", time: 25, tutorial: true,
       intro: "ミナトハラの町で一番古いパン屋さん。予約のお客さん名簿を守ろう。",
-      unlock: ["door", "watch"],
+      unlock: ["door", "watch"], ults: [],
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 30 },
         { id: "web", name: "予約サイト", kind: "entrance", x: 10, y: 70 },
@@ -245,7 +249,7 @@ window.LL_DATA = {
     {
       id: "shop", level: 1, name: "ステージ1：町のネットショップ", place: "町のネットショップ", time: 75,
       intro: "町の特産品を売るネットショップ。会員の名前、住所、パスワードが狙われている。",
-      unlock: ["mfa", "train"],
+      unlock: ["mfa", "train"], ults: ["firewall", "mfa"],
       briefing: "だましのメールは扉では止まらない。人の側の守り「練習する」がカギになる。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
@@ -272,7 +276,7 @@ window.LL_DATA = {
     {
       id: "school", level: 2, name: "ステージ2：ミナトハラ小学校", place: "ミナトハラ小学校", time: 75,
       intro: "子どもたちの名簿や写真を扱う小学校。先生たちは忙しく、設定や持ち物の確認が後回しになりがち。",
-      unlock: ["patrol", "carry", "encrypt"],
+      unlock: ["patrol", "carry", "encrypt"], ults: ["sweep", "encrypt"],
       briefing: "この学校の敵は外から攻めてこない。設定のミスやうっかりから情報がこぼれる。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 30 },
@@ -300,7 +304,7 @@ window.LL_DATA = {
     {
       id: "delivery", level: 3, name: "ステージ3：配送センター", place: "配送センター", time: 75, crackEvery: 20,
       intro: "町中の荷物を届ける配送センター。古い配送システムの更新が後回しになっている。",
-      unlock: ["patch", "backup", "test"],
+      unlock: ["patch", "backup", "test"], ults: ["zeroday", "restore", "blackbox"],
       briefing: "入口には時間とともに「ひび」ができる。ひびを放っておくと、そこから入り込まれる。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
@@ -326,7 +330,7 @@ window.LL_DATA = {
     {
       id: "hospital", level: 4, name: "ステージ4：町の病院", place: "町の病院", time: 70,
       intro: "町の人の病気や薬の記録（カルテ）を守る病院。中で働く人の動きにも目を配ろう。",
-      unlock: ["split"],
+      unlock: ["split"], ults: ["soc", "zerotrust"],
       briefing: "病院では、外からの敵だけでなく、中にいる人の動きや、かかってくる電話にも気をつけよう。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 25 },
@@ -352,7 +356,7 @@ window.LL_DATA = {
     {
       id: "townhall", level: 5, name: "ステージ5：町役場（ボス）", place: "町役場", time: 90, boss: "mirage",
       intro: "町民全員の情報を持つ町役場。2026年型の敵、ミラージュが現れた。",
-      unlock: ["airule"],
+      unlock: ["airule"], ults: ["deepfake"],
       briefing: "ボスのミラージュは、確かめるたびに幻が弱まる。社外のAIへの出口は「AIの使い方を決める」で閉じよう。",
       nodes: [
         { id: "mail", name: "メール", kind: "entrance", x: 10, y: 20 },
