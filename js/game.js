@@ -84,10 +84,10 @@ function newStage(idx, opts) {
     S.budget = Math.min(R.budgetMax, S.budget + carrySave.n);
     addLog("info", `前のステージで残した予算から ${carrySave.n} を持ち越した。`);
   }
-  if (!st.tutorial) carrySave = null;
+  if (!st.tutorial && carrySave && carrySave.idx !== idx) carrySave = null; // やり直しでは同じ分を持ち越す
   if (opts && opts.met) { opts.met.forEach(k => S.introduced.add(k)); opts.acts.forEach(a => { S.explained.add(a); taught.add(a); }); }
   if (st.crackEvery) addCracks();
-  if (drill) addLog("info", "練習中：新しい守りを一つずつ試してみよう。ここでは情報が漏れても負けにならない。");
+  if (drill) addLog("info", "練習中：新しい守りを一つずつ試してみよう。ここでは情報が漏れても負けにならず、維持費やクールタイムもかからない。");
   else if (carryLeak > 0 && idx > 1) addLog("info", `前のステージで漏れた情報（${carryLeak}）が、この町のどこかで悪用されようとしている。漏洩は一度で終わらない。`);
   if (!drill) addLog("info", st.intro + `　${st.time}秒間、守り切れば勝利。`);
   closeModal();
@@ -116,7 +116,7 @@ function buildDrill(idx, keys) {
   const st = D.stages[idx], n = keys.length, steps = [];
   steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
     <p>このステージから、新しい守りが使えるようになる。本番の前に、ゲームの中で一回ずつ試してみよう。</p>
-    <ul>${keys.map(k => `<li>${esc(drillName(k))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならない。</small></p>`],
+    <ul>${keys.map(k => `<li>${esc(drillName(k))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
     lastRow: `<button class="ok" id="dGo">練習を始める</button><button id="dSkip">練習を飛ばして本番へ</button>` });
   keys.forEach((k, i) => {
     const d = D.drills[k], a = ACT[k], name = drillName(k);
@@ -131,7 +131,7 @@ function buildDrill(idx, keys) {
   });
   steps.push({ wait: "pages", pages: [`<h4>練習のまとめ</h4><h3>このパターンなら、この守り</h3>
     <ul>${keys.map(k => `<li>${esc(D.drills[k].sign)} → <b class="term">${esc(drillName(k))}</b></li>`).join("")}</ul>
-    <p>本番では、敵がいくつも重なってやって来る。予兆を見て、どのパターンかを見分けよう。</p>`],
+    <p>本番では、敵がいくつも重なってやって来る。予兆を見て、どのパターンかを見分けよう。</p><p>本番では、置いている守りに10秒ごとの維持費がかかる。予兆を見てから置き、敵が過ぎたら外して予算を残そう。</p>`],
     lastRow: `<button class="ok" id="dGo">本番を始める</button>`, end: true });
   return steps;
 }
