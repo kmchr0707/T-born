@@ -129,7 +129,7 @@
     function row(action, place, effect) {
       const term = document.createElement('dt');
       const detail = document.createElement('dd');
-      term.append(action.name, placeTags(action));
+      term.append(action.skill ? action.skill + '（' + action.name + '）' : action.name, placeTags(action));
       const location = document.createElement('strong');
       location.textContent = place;
       detail.append(location, effect);
@@ -416,18 +416,18 @@
     const a = waitSec ? null : data.actions.find(a => a.id === action && s.avail.has(a.id));
     if (waitSec) {
       const w = data.actions.find(x => x.id === action);
-      text = '「' + w.name + '」はクールタイム中（あと' + waitSec + '秒）。使えるようになるまで待とう。';
+      text = '「' + (w.skill || w.name) + '」はクールタイム中（あと' + waitSec + '秒）。使えるようになるまで待とう。';
     }
     if (!guided && !s.reqs.length) text = 'このステージからガイドはなし。予兆を読んで、自分で守りを選ぼう。';
     const name = s.st.nodes.find(n => n.id === place)?.name;
     if (a) {
       const global = a.target.includes('global');
       const cost = a.cost - s.budget;
-      text = (name ? name + ' ｜ ' : '') + '「' + a.name + '」' +
+      text = (name ? name + ' ｜ ' : '') + '「' + (a.skill || a.name) + '」' +
         (cost > 0 ? 'まで予算があと' + cost + '必要' : global ? 'を押す' :
         s.sel === action ? 'を＋の場所に設置' : 'を選び、点線の場所に設置');
       if (s.sel && s.sel !== action && !s.st.tutorial) {
-        text = '予兆へのおすすめ　「' + a.name + '」' + (global || !name ? '' : ' → ' + name);
+        text = '予兆へのおすすめ　「' + (a.skill || a.name) + '」' + (global || !name ? '' : ' → ' + name);
       }
     }
     const panel = byId('signal');
@@ -500,7 +500,7 @@
       } else {
         target = strip.querySelector('[data-a="' + id + '"]');
         mode = at ? '① 選択' : '操作';
-        label = '「' + action.name + '」を押す';
+        label = '「' + (action.skill || action.name) + '」を押す';
         hint = !!byId('hints').querySelector('[data-k]');
       }
     } else if (step?.wait === 'block') {
@@ -639,7 +639,7 @@
     const signature = [selected.id,note,...options.map(n => n.name)].join('|');
     if (panel.dataset.signature === signature) return;
     panel.dataset.signature = signature;
-    panel.replaceChildren(selected.name + '　' + note);
+    panel.replaceChildren((selected.skill || selected.name) + '　' + note);
     for (const n of options) {
       const item = document.createElement('span');
       item.style.color = placeColor(n.kind);
