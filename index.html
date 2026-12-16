@@ -17,9 +17,11 @@
     <p class="boot">root@minatohara:~$ ./leaklock --start</p>
     <h1>LEAK<span>/</span>LOCK</h1>
     <p class="lead">2026年の町ミナトハラ。サイバー攻撃から、町の情報を守り切れ。</p>
+    <div id="cast" aria-hidden="true"></div>
     <nav class="menu">
       <button id="tStart" class="primary">はじめる</button>
       <button id="tSelect">ステージをえらぶ</button>
+      <button id="tGallery" aria-haspopup="dialog">脅威図鑑</button>
       <button id="tBook">必殺技の図鑑</button>
       <button id="tSettings">設定</button>
     </nav>
@@ -38,8 +40,16 @@
 
   <main class="play">
     <section class="board" id="board">
+      <div id="signal">
+        <div id="portrait" aria-hidden="true"></div>
+        <div><b id="phase">警戒中</b><div id="advice"></div></div>
+        <strong id="total">防御成功 0 回</strong>
+      </div>
       <div id="routeNotice" role="status"></div>
+      <div class="map-area">
       <svg id="map" viewBox="0 0 1000 560" role="img" aria-label="ネットワークマップ"></svg>
+      <svg id="impacts" viewBox="0 0 1000 560" aria-hidden="true"></svg>
+      </div>
       <ol class="feed" id="feed"></ol>
       <p class="mapnote" id="mapnote"></p>
     </section>
@@ -76,6 +86,14 @@
 
 <script src="js/data.js"></script>
 <script src="js/game.js"></script>
+<dialog id="gallery" aria-labelledby="galleryTitle">
+  <div class="guide-head">
+    <h2 id="galleryTitle">脅威図鑑　<span id="discovered"></span></h2>
+    <form method="dialog"><button autofocus>閉じる</button></form>
+  </div>
+  <div class="catalog"><div id="collection"></div><article id="profile" aria-live="polite"></article></div>
+  <small id="saveNote"></small>
+</dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
   <div class="guide-head"><h2 id="guideTitle">守りの対応表</h2><form method="dialog"><button autofocus>閉じる</button></form></div>
   <p>一時停止中 ｜ 場所はこのステージの名前で表示しています。</p>
@@ -171,7 +189,250 @@
       map.insertBefore(path, map.querySelector('.node'));
     });
   }
-  new MutationObserver(showRoute).observe(byId('feed'), { childList: true });
+  // 図鑑の記録は本編の出現と完全防御だけ。紹介ページや練習は数えない。
+  const foes = data.enemies;
+  const keys = Object.keys(foes);
+  const tips = {
+    bait: '机で「練習する」。侵入されたら進路に見張りを置く。',
+    key: '狙われた入口で「鍵を二重にする」か「扉を閉める」。',
+    crack: 'ひびのある入口で「隙間をふさぐ」。扉でも防げる。',
+    ransom: '入口のひびをふさぐ。凍結したら「控えをとる」で復旧。',
+    insider: '入口を通らない。机やその先に見張りを置く。',
+    lost: '「持ち出しを決める」で予防。金庫の暗号化で被害を軽減。',
+    open: '共有場所で「見回る」を使い、公開リンクを閉じる。',
+    spoof: '依頼には「別の方法で確かめる」で回答する。',
+    boss: '「AIの使い方を決める」で流出を止め、偽の依頼は本人確認する。'
+  };
+  const storageKey = 'leaklock.threats.v1';
+  let saved = {}, persistent = true;
+  try { saved = JSON.parse(localStorage.getItem(storageKey)) || {}; }
+  catch { persistent = false; }
+  const stats = {};
+  for (const k of keys) {
+    const count = field => Math.max(0, Number(saved[k]?.[field]) || 0);
+    stats[k] = { seen: count('seen'), wins: count('wins') };
+  }
+  function portrait(key, small = false) {
+    const img = new Image();
+    img.alt = '';
+    img.src = small ? foes[key].token || foes[key].img : foes[key].img;
+    return img;
+  }
+  for (const k of ['turibari','kaginusumi','mirage','hitojichi','akeppa']) {
+    byId('cast').append(portrait(k));
+  }
+  const gallery = byId('gallery');
+  function inspect(key) {
+    const e = foes[key], record = stats[key], known = record.seen > 0;
+    for (const b of byId('collection').children) {
+      b.setAttribute('aria-pressed', String(b.dataset.foe === key));
+    }
+    const detail = byId('profile');
+    detail.replaceChildren(portrait(key));
+    detail.classList.toggle('unknown', !known);
+    function line(tag, text) {
+      const part = document.createElement(tag);
+      part.textContent = text;
+      detail.append(part);
+    }
+    line('h3', known ? e.name : '未遭遇');
+    if (!known) return line('p', '本編で遭遇すると、特徴と対策が表示されます。');
+    line('strong', e.method);
+    line('p', e.trait);
+    line('b', '対策');
+    line('p', tips[e.kind]);
+    line('strong', '遭遇 ' + record.seen + ' 回　防御成功 ' + record.wins + ' 回');
+  }
+  byId('tGallery').onclick = () => {
+    const list = byId('collection');
+    const seen = keys.filter(k => stats[k].seen);
+    byId('discovered').textContent = seen.length + ' / ' + keys.length;
+    byId('saveNote').textContent = '導入後の本編を集計（練習を除く）' +
+      (persistent ? '' : ' ・ 保存できないため今回のみ');
+    list.replaceChildren();
+    keys.forEach((key,i) => {
+      const b = document.createElement('button');
+      b.dataset.foe = key;
+      const known = stats[key].seen > 0;
+      b.classList.toggle('unknown', !known);
+      b.append(portrait(key), known ? foes[key].name : '？？？');
+      if (!known) b.setAttribute('aria-label', '未遭遇 ' + (i+1));
+      b.onclick = () => inspect(key);
+      list.append(b);
+    });
+    inspect(seen[0] || keys[0]);
+    gallery.showModal();
+    gallery.scrollTop = 0;
+  };
+
+  // 描画し直されるマップとは別のSVGに、同じ座標で短い演出を重ねる。
+  function impact(key, node, win) {
+    if (!node) return;
+    const svg = (name, attributes) => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+      for (const [a,v] of Object.entries(attributes)) el.setAttribute(a,v);
+      return el;
+    };
+    const group = svg('g', {transform:'translate('+node.x*10+' '+node.y*5.6+')',
+      class:win ? 'repel' : 'escape'});
+    group.style.setProperty('--dx', node.x > 50 ? '-98px' : '98px');
+    const sprite = svg('g', {class:'sprite'});
+    sprite.append(svg('image',{href:foes[key].token || foes[key].img, x:-38,y:-85,width:76,height:76}));
+    if (win) {
+      group.append(svg('circle',{r:56,fill:'none',stroke:'#53ffda','stroke-width':5}),
+        svg('path',{d:'M0 -38L31 -26V-4Q30 20 0 37Q-30 20 -31 -4V-26Z',fill:'#063b37',stroke:'#59ffdb','stroke-width':4}),
+        svg('path',{d:'M-15 -4L-3 9L16 -12',stroke:'white','stroke-width':6,fill:'none'}));
+    } else {
+      sprite.append(svg('path',{d:'M15 -39H40L50 -29V-3H15Z',fill:'#ff4969',stroke:'white','stroke-width':2}),
+        svg('path',{d:'M22 -22H43M22 -14H39',stroke:'white','stroke-width':3}));
+    }
+    group.append(sprite);
+    byId('impacts').append(group);
+    setTimeout(() => group.remove(), 950);
+  }
+
+  let current, cursor, wins, bossSeen, processed;
+  function observeResults(s) {
+    if (current !== s) {
+      current = s;
+      cursor = wins = 0;
+      bossSeen = false;
+      processed = new WeakSet();
+      byId('impacts').replaceChildren();
+    }
+    let changed = false;
+    function count(key, field) {
+      if (s.st.drill) return;
+      stats[key][field]++;
+      changed = true;
+    }
+    if (!bossSeen && s.st.boss && s.t > 0) {
+      count(s.st.boss, 'seen');
+      bossSeen = true;
+    }
+    for (const i of s.done) {
+      const sp = s.spawns[i];
+      if (!sp || processed.has(sp)) continue;
+      processed.add(sp);
+      count(sp.enemy,'seen');
+    }
+    const used = new Set();
+    while (cursor < s.log.length) {
+      const entry = s.log[cursor++];
+      const win = entry.type === 'block';
+      if (!entry.key || (!win && !(entry.type === 'leak' && entry.n > 0))) continue;
+      if (win) { wins++; count(entry.key,'wins'); }
+      const fx = s.fx.find(f => !used.has(f) && f.t === entry.t &&
+        f.type === (win ? 'guard' : 'leak'));
+      if (fx) used.add(fx);
+      const id = fx?.n || (entry.how === 'airule' ? 'ai' : s.st.path[0]);
+      impact(entry.key, s.st.nodes.find(n => n.id === id), win);
+    }
+    byId('total').textContent = '防御成功 ' + wins + ' 回';
+    if (changed) {
+      try { localStorage.setItem(storageKey, JSON.stringify(stats)); }
+      catch { persistent = false; }
+    }
+  }
+  // 予兆欄に出たものだけを案内。訓練中は個別の指示を優先する。
+  function guidance(s) {
+    const path = s.st.path;
+    const wait = byId('hints').querySelector('[data-state="wait"]');
+    const sp = wait && s.spawns[wait.dataset.k];
+    const en = s.enemies.find(e => !e.ransom);
+    let phase = '警戒中', text = '予兆なし。情報と業務の残量を確認しよう。';
+    let action, place, key, urgent = false;
+    if (s.reqs.length) {
+      key = s.reqs[0].sp.enemy;
+      phase = '着信中';
+      text = '送信前に「別の方法で確かめる」を選ぼう。';
+      urgent = true;
+    } else if (s.st.drill) {
+      phase = '練習中';
+      text = '先輩の案内に沿って守りを試そう。';
+    } else if (s.frozen.size) {
+      phase = '凍結中';
+      key = 'hitojichi';
+      action = 'backup';
+      place = [...s.frozen][0];
+      urgent = true;
+    } else if (en) {
+      key = en.key;
+      phase = '侵入中';
+      urgent = true;
+      const i = Math.min(en.i + (en.p >= .5 ? 1 : 0),path.length-1);
+      place = path[i];
+      if (path.slice(i).some(id => s.placed[id].includes('watch'))) {
+        text = '進路に見張りを配置済み。';
+      } else action = 'watch';
+    } else if (sp) {
+      const kind = foes[sp.enemy].kind;
+      if (s.timers.test > s.t || s.active.blackbox > s.t) key = sp.enemy;
+      phase = '予兆 ' + s.tags[wait.dataset.k] + ' ・ あと' + Math.ceil(sp.time-s.t) + '秒';
+      [action,place] = ({
+        key:[s.avail.has('mfa') ? 'mfa' : 'door',sp.at],
+        crack:['patch',sp.at], ransom:['backup',sp.at], open:['patrol','shared'],
+        lost:['carry','device'], bait:['train',path[0]], insider:['watch',path[0]],
+        spoof:[null,'phone']
+      })[kind] || [];
+      if (kind === 'spoof') text = '依頼が来たら別の方法で本人確認。';
+    } else if (s.st.boss && !s.globals.has('airule')) {
+      key = s.st.boss;
+      phase = '社外AIへ流出中';
+      action = 'airule';
+      place = 'ai';
+      urgent = true;
+    } else if (byId('hints').querySelector('[data-state="ready"]')) {
+      phase = '対応済み';
+      text = '予兆への対策は完了。次の動きに備えよう。';
+    }
+    const a = data.actions.find(a => a.id === action && s.avail.has(a.id));
+    const name = s.st.nodes.find(n => n.id === place)?.name;
+    if (a) {
+      const global = a.target.includes('global');
+      const cost = a.cost - s.budget;
+      text = (name ? name + ' ｜ ' : '') + '「' + a.name + '」' +
+        (cost > 0 ? 'まで予算があと' + cost + '必要' : global ? 'を押す' :
+        s.sel === action ? 'を点線の場所に設置' : 'を選び、点線の場所に設置');
+    }
+    const panel = byId('signal');
+    panel.classList.toggle('danger',urgent);
+    const face = byId('portrait');
+    if (face.dataset.key !== (key || '')) {
+      face.dataset.key = key || '';
+      face.replaceChildren(key ? portrait(key,true) : document.createTextNode(sp ? '?' : '◇'));
+    } else if (!key) face.textContent = sp ? '?' : '◇';
+    const headline = phase + (key ? '　' + foes[key].name : '');
+    if (byId('phase').textContent !== headline) byId('phase').textContent = headline;
+    if (byId('advice').textContent !== text) byId('advice').textContent = text;
+    for (const button of byId('actions').children) {
+      button.classList.toggle('suggested',!!a && button.dataset.a === action);
+    }
+    // 新しい推奨が出たときだけ横スクロール。手動で選んでいる間は位置を保つ。
+    const strip = byId('actions');
+    const next = a?.id || '';
+    if (strip.dataset.suggestion !== next) {
+      strip.dataset.suggestion = next;
+      const choice = strip.querySelector('.suggested');
+      if (choice && !s.sel && strip.scrollWidth > strip.clientWidth) {
+        const box = choice.getBoundingClientRect();
+        const bounds = strip.getBoundingClientRect();
+        if (box.left < bounds.left || box.right > bounds.right) {
+          strip.scrollLeft += box.left - bounds.left - (bounds.width - box.width) / 2;
+        }
+      }
+    }
+    for (const node of map.querySelectorAll('.node')) {
+      node.classList.toggle('destination',!!a && !a.target.includes('global') && node.dataset.id === place);
+    }
+  }
+  new MutationObserver(() => {
+    const s = window.LL_DEBUG.S;
+    if (!s || byId('game').hidden) return;
+    observeResults(s);
+    guidance(s);
+    showRoute();
+  }).observe(byId('feed'), {childList:true});
 })();
 </script>
 </body>
