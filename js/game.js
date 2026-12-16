@@ -24,20 +24,37 @@ const CFG = Object.assign({ speed: 1, diff: "normal", tutorial: "auto", scan: tr
 const DIFF = { easy: { warn: 12, edge: 1.4, name: "やさしい" }, normal: { warn: R.warnSec, edge: 1, name: "ふつう" }, hard: { warn: 5, edge: 0.75, name: "むずかしい" } };
 const book = new Set(store.get("book", []));
 const cleared = new Set(store.get("cleared", []));
-const warnSec = () => DIFF[CFG.diff].warn;
-const edgeSec = () => R.edgeSec * DIFF[CFG.diff].edge;
+// ステージの危険度（rules.levels）。ステージが進むほど敵が速く、予兆が遅く、トラブルの間隔が短くなる
+const levelOf = st => (R.levels && R.levels[(st.level || 1) - 1]) || { edge: 1, warn: 0, gap: R.escalate.gap, minGap: R.escalate.minGap };
+const LV = () => levelOf(S.st);
+const warnSec = () => Math.max(3, DIFF[CFG.diff].warn + LV().warn);
+const edgeSec = () => R.edgeSec * DIFF[CFG.diff].edge * LV().edge;
+const reduceMotion = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+// 文字を少しずつ出す（もう一度押すと全部表示）
+function typeText(el, text) {
+  clearInterval(typeText.tm); typeText.tm = 0; typeText.el = el; typeText.full = text;
+  if (reduceMotion()) { el.textContent = text; return; }
+  let i = 0; el.textContent = "";
+  typeText.tm = setInterval(() => { i += 2; el.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typeText.tm); typeText.tm = 0; } }, 22);
+}
+function typeSkip() { if (!typeText.tm) return false; clearInterval(typeText.tm); typeText.tm = 0; typeText.el.textContent = typeText.full; return true; }
+// 下からふわっと出す
+function pop(el, delay) {
+  if (!el || !el.animate || reduceMotion()) return;
+  el.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: delay || 0, easing: "ease-out", fill: "backwards" });
+}
 document.body.classList.toggle("scan", CFG.scan);
 
 // 決まった敵に、時間とともに間隔が短くなるランダムなトラブルを足した予定表を作る
 function buildSchedule(st) {
   const list = st.spawns.map(s => ({ ...s }));
-  const E = R.escalate;
+  const E = R.escalate, L = levelOf(st);
   if (!st.tutorial && E && st.spawns.length) {
-    let t = E.start, gap = E.gap;
+    let t = L.start || E.start, gap = L.gap;
     while (t < st.time - 6) {
       const pick = st.spawns[Math.floor(Math.random() * st.spawns.length)];
       list.push({ ...pick, time: Math.round(t), extra: true });
-      gap = Math.max(E.minGap, gap * E.shrink);
+      gap = Math.max(L.minGap, gap * E.shrink);
       t += gap;
     }
   }
@@ -45,6 +62,7 @@ function buildSchedule(st) {
 }
 
 function newStage(idx) {
+  brief = null;
   const st = D.stages[idx];
   S = {
     idx, st, t: 0, info: R.info, work: R.work, budget: R.budgetStart, bAcc: 0,
@@ -74,7 +92,8 @@ function unlockedUpTo(idx) {
 }
 const avail = () => D.actions.filter(a => S.avail.has(a.id));
 
-// ステージの前に、新しく出る敵と新しく使える守りを説明する
+// ステージの前の説明：1枚ずつ、クリック・Enter・タップで進む
+let brief = null;
 function stageBriefing(idx) {
   const st = D.stages[idx];
   const prevEnemies = new Set();
@@ -82,22 +101,45 @@ function stageBriefing(idx) {
   const foes = [...new Set(st.spawns.map(sp => sp.enemy).concat(st.boss ? [st.boss] : []))].filter(k => !prevEnemies.has(k));
   const acts = (st.unlock || []).map(id => ACT[id]).filter(Boolean);
   const counters = id => Object.entries(D.enemies).filter(([, e]) => e.block && e.block[id]).map(([, e]) => e.name);
-  const li = (t, d, x) => `<li><b>${esc(t)}</b>：${esc(d)}${x ? `<span class="term">${esc(x)}</span>` : ""}</li>`;
-  let html = `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}　${st.time}秒間、守り切れば勝利。</p>`;
-  if (foes.length) html += `<h4>新しく現れる敵</h4><ul>${foes.map(k => li(D.enemies[k].name, D.enemies[k].method)).join("")}</ul>`;
-  if (acts.length) html += `<h4>新しく使える守り</h4><ul>${acts.map(a => { const c = counters(a.id); return li(a.name, a.desc, c.length ? "よく効く相手：" + c.join("、") : ""); }).join("")}</ul>`;
-  if (st.briefing) html += `<p>${esc(st.briefing)}</p>`;
-  html += `<div class="row"><button class="ok" id="bGo">はじめる</button></div>`;
-  modal(html);
-  $("bGo").onclick = closeModal;
+  const lvN = st.level || 1, lvMax = (R.levels || []).length || 5;
+  const pages = [
+    `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}</p><p>${st.time}秒間、守り切れば勝利。</p>
+     <p>危険度 <b class="term">${"★".repeat(lvN)}${"☆".repeat(Math.max(0, lvMax - lvN))}</b><br><small>${esc(levelOf(st).note || "")}</small></p>`
+  ];
+  foes.forEach(k => { const e = D.enemies[k]; pages.push(`<h4>新しく現れる敵</h4><h3>${esc(e.name)}</h3><p>${esc(e.method)}</p>`); });
+  acts.forEach(a => { const c = counters(a.id); pages.push(`<h4>新しく使える守り</h4><h3>${esc(a.name)}</h3><p>${esc(a.desc)}</p>${c.length ? `<p class="term">よく効く相手：${esc(c.join("、"))}</p>` : ""}`); });
+  if (st.briefing) pages.push(`<h4>先輩アオイのヒント</h4><p>${esc(st.briefing)}</p>`);
+  brief = { pages, i: 0 };
+  showBrief();
 }
+function showBrief() {
+  const n = brief.pages.length, last = brief.i === n - 1;
+  const back = brief.i > 0 ? `<button id="bBack">もどる</button>` : "";
+  const row = last && brief.lastRow ? `<div class="row">${back}${brief.lastRow}</div>`
+    : `<div class="row">${back}<button class="ok" id="bGo">${last ? "はじめる" : "次へ"}</button>
+    <small style="align-self:center;opacity:.7">${brief.i + 1} / ${n}　クリック・Enter・タップで進む</small></div>`;
+  modal(`<div id="bPage">${brief.pages[brief.i]}</div>${row}`);
+  $("bPage").querySelectorAll("h3,h4,p,li,.town").forEach((el, k) => pop(el, Math.min(k, 8) * 90));
+  const ok = $("mbox").querySelector(".row button.ok"); if (ok) ok.focus();
+  if (last && brief.bind) { brief.bind(); return; }
+  $("bGo").onclick = ev => { ev.stopPropagation(); briefNext(); };
+  if ($("bBack")) $("bBack").onclick = ev => { ev.stopPropagation(); brief.i--; showBrief(); };
+}
+function briefNext() {
+  if (!brief) return;
+  if (brief.i < brief.pages.length - 1) { brief.i++; showBrief(); }
+  else if (brief.lastRow) { const b = $("mbox").querySelector(".row button.ok"); if (b) b.click(); }
+  else { brief = null; closeModal(); }
+}
+$("mbox").addEventListener("click", ev => { if (brief && !ev.target.closest("button")) briefNext(); });
 
 const node = id => S.st.nodes.find(n => n.id === id);
 const has = (nid, a) => (S.placed[nid] || []).includes(a);
 const anyPlaced = a => Object.values(S.placed).some(l => l.includes(a));
 const on = k => (S.active[k] || 0) > S.t;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-function addLog(type, text, term) { S.log.push({ type, text, term, t: S.t }); S.dirty = true; }
+// en: どの敵（uid）の出来事か。入り込んだ敵をあとで追い出したとき、振り返りで1行にまとめるのに使う
+function addLog(type, text, term, en, extra) { S.log.push({ type, text, term, en, t: S.t, ...extra }); S.dirty = true; }
 
 function addCracks() {
   if (on("zeroday") || on("blackbox")) return;
@@ -105,12 +147,14 @@ function addCracks() {
   S.mapDirty = true;
 }
 
-function blocked(enemyKey, how, viaAction) {
+function blocked(enemyKey, how, viaAction, quiet, en) {
   const e = D.enemies[enemyKey];
-  const GEN = { watch: `見張りが、潜んでいた${e.name}を見つけて追い出した。`, soc: "監視センターが、ネットワーク中の敵を見つけて追い出した。" };
+  const GEN = { watch: `見張りが、潜んでいた${e.name}を見つけて追い出した。`, soc: "監視センターが、ネットワーク中の敵を見つけて追い出した。",
+    encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
   const text = (e.block && e.block[how]) || GEN[how] || "守りが敵を止めた。";
   const term = (ACT[how] && ACT[how].term) || (D.ultimates[how] && D.ultimates[how].name) || (how === "verify" ? "本人確認" : "");
-  addLog("block", `${e.name}を止めた。${text}`, term);
+  const head = how === "airule" ? `${e.name}の「社外のAIへの流出」を止めた。` : `${e.name}を止めた。`;
+  if (!quiet) addLog("block", head + text, term, en, { key: enemyKey, how });
   const a = viaAction || how;
   if (ULT_OF[a]) {
     S.skill[a] = (S.skill[a] || 0) + 1;
@@ -124,7 +168,7 @@ function leak(amount, enemyKey, extra) {
   const n = Math.round(amount);
   S.info = Math.max(0, S.info - n);
   S.leaked += n;
-  addLog("leak", `${e.name}：${extra || e.win}（情報 -${n}）`, e.term);
+  addLog("leak", `${e.name}：${extra || e.win}（情報 -${n}）`, e.term, undefined, { key: enemyKey, n });
   flash();
 }
 function flash() { const b = $("board"); b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit"); }
@@ -142,16 +186,17 @@ function entryCheck(sp, kind) {
 
 function spawn(sp) {
   const key = sp.enemy, e = D.enemies[key], first = S.st.path[0];
-  const mk = hidden => { S.enemies.push({ uid: ++uid, key, i: 0, p: 0, hidden }); S.mapDirty = true; };
+  const mk = hidden => { S.enemies.push({ uid: ++uid, key, i: 0, p: 0, hidden }); S.mapDirty = true; return uid; };
+  const enter = (hidden, text) => { const u = mk(hidden); addLog("enter", `${e.name}：${text || e.win}`, e.term, u, { key }); };
   switch (e.kind) {
     case "bait":
       if (on("firewall")) return blocked(key, "firewall");
       if ((S.timers.train[first] || 0) > S.t) return blocked(key, "train");
-      addLog("enter", `${e.name}：${e.win}`, e.term); return mk(true);
+      return enter(true);
     case "key": case "crack": {
       const b = entryCheck(sp, e.kind);
       if (b) return blocked(key, b[0], b[1]);
-      addLog("enter", `${e.name}：${e.win}`, e.term); return mk(e.kind === "key");
+      return enter(e.kind === "key");
     }
     case "ransom": {
       const b = entryCheck(sp, e.kind);
@@ -159,19 +204,21 @@ function spawn(sp) {
       if (S.globals.has("backup")) return blocked(key, "backup");
       S.frozen.add(first);
       S.enemies.push({ uid: ++uid, key, i: 0, p: 0, hidden: false, ransom: true });
-      S.mapDirty = true; addLog("enter", `${e.name}：${e.win}`, e.term); flash(); return;
+      S.mapDirty = true; addLog("enter", `${e.name}：${e.win}`, e.term, undefined, { key, frozen: true }); flash(); return;
     }
     case "insider":
-      mk(true); if (!has(first, "watch")) addLog("enter", `${e.name}：誰かが中で怪しい動きをしている気配がする。`, e.term); return;
+      if (has(first, "watch")) { mk(true); return; }
+      return enter(true, "誰かが中で怪しい動きをしている気配がする。");
     case "open":
       if (has("shared", "patrol")) return blocked(key, "patrol");
       return leak(D.damage.open, key);
     case "lost":
       if (S.globals.has("carry")) return blocked(key, "carry");
-      if (vaultRate() < 1) { blocked(key, "encrypt"); if (vaultRate() > 0) leak(D.damage.lost * vaultRate(), key, "読めない部分が多かったが、少しだけ情報が読まれた。"); return; }
+      if (vaultRate() < 1) { const r = vaultRate(); blocked(key, "encrypt", "encrypt", r > 0); if (r > 0) leak(D.damage.lost * r, key, "端末の中身は隠されていたが、少しだけ情報が読まれた。"); return; }
       return leak(D.damage.lost, key);
     case "spoof":
-      if (on("deepfake") || (S.st.boss && S.bossHp === 0)) { blocked(key, "verify"); bossHit(); return; }
+      if (on("deepfake")) { blocked(key, "deepfake", "deepfake"); bossHit(); return; }
+      if (S.st.boss && S.bossHp === 0) { blocked(key, "verify", "none"); return; }
       S.reqs.push({ id: ++uid, sp, until: S.t + R.replySec }); S.dirty = true; return;
   }
 }
@@ -192,14 +239,14 @@ function tick(dt) {
   });
   S.enemies = S.enemies.filter(en => {
     const n = where(en);
-    if (!en.ransom && has(n, "watch")) { blocked(en.key, "watch"); S.mapDirty = true; return false; }
+    if (!en.ransom && has(n, "watch")) { blocked(en.key, "watch", undefined, false, en.uid); S.mapDirty = true; return false; }
     return true;
   });
   S.enemies = S.enemies.filter(en => {
     if (en.i < end) return true;
     const n = node(st.path[end]), r = vaultRate();
     if (r === 0) blocked(en.key, "encrypt", "encrypt");
-    else { if (r < 1) blocked(en.key, "encrypt", "encrypt"); leak(D.damage.vault * r, en.key, `金庫の「${n.name}」を持ち出した。` + (r < 1 ? "中身は隠されていたので被害は小さかった。" : "")); }
+    else { if (r < 1) blocked(en.key, "encrypt", "encrypt", true); leak(D.damage.vault * r, en.key, `金庫の「${n.name}」を持ち出した。` + (r < 1 ? "中身は隠されていたので被害は小さかった。" : "")); }
     S.mapDirty = true; return false;
   });
   if (S.frozen.size) {
@@ -234,7 +281,9 @@ function answer(id, verify, timeout) {
     S.work -= 2; blocked(q.sp.enemy, "verify");
     if (boss) bossHit();
   } else {
-    leak(D.damage.spoof, q.sp.enemy, (timeout ? "急かされて返事が遅れ、言われるままに送ってしまった。" : "") + (boss ? "町長そっくりの偽動画を信じて、住民リストを送ってしまった。" : D.enemies[q.sp.enemy].win));
+    leak(D.damage.spoof, q.sp.enemy, timeout
+      ? (boss ? "町長そっくりの偽動画に急かされ、確かめる前に住民リストを送ってしまった。" : "急かされて返事が遅れ、確かめないまま言われるとおりに情報を送ってしまった。信頼につけ込む手口は、技術だけでは止まらない。")
+      : (boss ? "町長そっくりの偽動画を信じて、住民リストを送ってしまった。" : D.enemies[q.sp.enemy].win));
   }
   S.dirty = true;
 }
@@ -255,26 +304,78 @@ function gameOver() {
   $("mT").onclick = showTitle;
 }
 
+// 守りや必殺技の名前（振り返り用）
+function howName(how) {
+  if (ACT[how]) return `「${ACT[how].name}」`;
+  if (D.ultimates[how]) return `必殺技「${D.ultimates[how].name}」`;
+  return { verify: "「別の方法で確かめる」", deepfake: "必殺技「ディープフェイク検知」" }[how] || "守り";
+}
+// その敵に効く守り（今のステージで使えるもの）
+function fixFor(key) {
+  const e = D.enemies[key];
+  const acts = Object.keys(e.block || {}).filter(k => ACT[k] && S.avail.has(k)).map(k => {
+    const a = ACT[k], where = a.target[0] === "global" ? "" : "（" + a.target.map(t => ({ entrance: "入口", desk: "机", shared: "共有の場所", vault: "金庫", exit: "出口" }[t] || t)).join("・") + "）";
+    return `「${a.name}」${where}`;
+  });
+  if (e.kind === "spoof" || e.kind === "boss") acts.unshift("依頼に「別の方法で確かめる」");
+  if (["bait", "key", "crack", "insider"].includes(e.kind) && S.avail.has("watch") && !acts.some(t => t.includes("見張り"))) acts.push("入り込まれたら「見張りを置く」");
+  return acts.join("、") || "守りを重ねる";
+}
+
 function finish() {
   S.over = true;
   const st = S.st, tier = S.leaked === 0 ? "safe" : S.leaked <= 25 ? "small" : "big";
   carryLeak = S.leaked;
   cleared.add(st.id); store.set("cleared", [...cleared]);
-  const lab = { block: "守れた：", leak: "漏れた：", enter: "入り込まれた：" };
-  const grp = new Map();
-  S.log.filter(l => lab[l.type]).forEach(l => { const k = l.type + l.text; const g = grp.get(k); g ? g.n++ : grp.set(k, { ...l, n: 1 }); });
-  const items = [...grp.values()]
-    .map(l => `<li>${lab[l.type]}${esc(l.text)}${l.n > 1 ? ` ×${l.n}` : ""}${l.term ? `<span class="term">現実では：${esc(l.term)}</span>` : ""}</li>`).join("");
+  // 敵ごとにまとめる：止めた回数（どの守りで）、追い出した回数、漏れた量
+  const caught = new Set(S.log.filter(l => l.type === "block" && l.en).map(l => l.en));
+  const by = {};
+  const get = k => (by[k] = by[k] || { block: {}, caught: {}, leak: 0, leakN: 0, enter: 0, frozen: 0 });
+  S.log.forEach(l => {
+    if (!l.key) return;
+    const g = get(l.key);
+    if (l.type === "block") { if (l.en) g.caught[l.how] = (g.caught[l.how] || 0) + 1; else g.block[l.how] = (g.block[l.how] || 0) + 1; }
+    if (l.type === "leak") { g.leak += l.n; g.leakN++; }
+    if (l.type === "enter" && !(l.en && caught.has(l.en))) l.frozen ? g.frozen++ : g.enter++;
+  });
+  const keys = Object.keys(by);
+  const nBlock = keys.reduce((a, k) => a + Object.values(by[k].block).reduce((x, y) => x + y, 0) + Object.values(by[k].caught).reduce((x, y) => x + y, 0), 0);
+  const nLeak = keys.reduce((a, k) => a + by[k].leakN, 0);
+  const line = (name, body, tag) => `<li><b>${esc(name)}</b>　${body}${tag ? `<br><span class="term">${esc(tag)}</span>` : ""}</li>`;
+  const good = [], bad = [];
+  keys.forEach(k => {
+    const e = D.enemies[k], g = by[k];
+    Object.entries(g.block).forEach(([how, n]) => good.push(line(e.name, (how === "airule" ? "社外のAIへの流出を" : "") + `${esc(howName(how))}で止めた ×${n}`, "")));
+    Object.entries(g.caught).forEach(([how, n]) => good.push(line(e.name, `入り込まれたが、${esc(howName(how === "soc" ? "soc" : "watch"))}で追い出した ×${n}`, "")));
+    if (g.leakN) bad.push(line(e.name, `${g.leakN}回漏れた（情報 -${g.leak}）`, "次は：" + fixFor(k)));
+    if (g.frozen) bad.push(line(e.name, `部屋を凍らされ、仕事が止まった ×${g.frozen}`, "次は：" + fixFor(k)));
+    if (g.enter && !g.leakN) bad.push(line(e.name, `入り込まれたまま ×${g.enter}`, "次は：" + fixFor(k)));
+  });
+  // 今回出てきた現実の言葉
+  const terms = new Map();
+  keys.forEach(k => { const e = D.enemies[k]; terms.set(e.term, `${e.name}の手口。${e.method}`); });
+  S.log.filter(l => l.type === "block" && ACT[l.how] && ACT[l.how].term).forEach(l => terms.set(ACT[l.how].term, `守り「${ACT[l.how].name}」のこと`));
   const next = D.stages[S.idx + 1];
-  modal(`<h3>${esc(st.name)} CLEAR</h3>
-    <p>${st.time}秒を守り切った！　漏れた情報：<b>${S.leaked}</b>　残りの業務ゲージ：<b>${Math.max(0, Math.round(S.work))}</b></p>
-    <div class="town"><b>その後の町（${esc(st.place)}）</b><br>${esc(st.town[tier])}</div>
-    <h4>振り返り</h4><ul>${items || "<li>敵は現れなかった。</li>"}</ul>
-    ${book.size ? `<p>図鑑に登録した必殺技：${[...book].map(u => esc(D.ultimates[u].name)).join("、")}</p>` : ""}
-    <div class="row">${next ? `<button class="ok" id="mN">次へ：${esc(next.name)}</button>` : `<button class="ok" id="mN">最初から遊ぶ</button>`}<button id="mR">もう一度</button><button id="mT">タイトルへ</button></div>`);
-  $("mN").onclick = () => newStage(next ? S.idx + 1 : 0);
-  $("mR").onclick = () => newStage(S.idx);
-  $("mT").onclick = showTitle;
+  const stars = tier === "safe" ? "★★★" : tier === "small" ? "★★☆" : "★☆☆";
+  const pages = [
+    `<h3>${esc(st.name)} CLEAR</h3><p>${st.time}秒を守り切った！　評価 <b class="term">${stars}</b></p>
+     <ul><li>止めた・追い出した：<b>${nBlock}</b>回</li><li>漏れた：<b>${nLeak}</b>回（情報 -${S.leaked}）</li><li>残りの業務ゲージ：<b>${Math.max(0, Math.round(S.work))}</b></li></ul>`,
+    `<h4>その後の町</h4><div class="town"><b>${esc(st.place)}</b><br>${esc(st.town[tier])}</div>`,
+    `<h4>うまく守れたこと</h4><ul>${good.join("") || "<li>今回は止められた敵がいなかった。</li>"}</ul>`,
+    `<h4>漏れたこと・次に試すこと</h4><ul>${bad.join("") || "<li>漏れはなし。完ぺきな守りだった！</li>"}</ul>`,
+    `<h4>現実ではこう呼ばれている</h4><ul>${[...terms].map(([t, d]) => line(t, esc(d), "")).join("")}</ul>
+     ${book.size ? `<p>図鑑に登録した必殺技：${[...book].map(u => esc(D.ultimates[u].name)).join("、")}</p>` : ""}`
+  ];
+  brief = {
+    pages, i: 0,
+    lastRow: `${next ? `<button class="ok" id="mN">次へ：${esc(next.name)}</button>` : `<button class="ok" id="mN">最初から遊ぶ</button>`}<button id="mR">もう一度</button><button id="mT">タイトルへ</button>`,
+    bind() {
+      $("mN").onclick = () => newStage(next ? S.idx + 1 : 0);
+      $("mR").onclick = () => newStage(S.idx);
+      $("mT").onclick = showTitle;
+    }
+  };
+  showBrief();
   $("tut").hidden = true;
 }
 
@@ -319,7 +420,7 @@ function useUlt(src) {
   S.skill[src] = 0; book.add(u); store.set("book", [...book]);
   if (U.sec) S.active[u] = S.t + U.sec;
   if (u === "zeroday" || u === "blackbox") S.cracks.clear();
-  if (u === "soc") { S.enemies.filter(en => !en.ransom).forEach(en => blocked(en.key, "soc", "soc")); S.enemies = S.enemies.filter(en => en.ransom); }
+  if (u === "soc") { S.enemies.filter(en => !en.ransom).forEach(en => blocked(en.key, "soc", "soc", false, en.uid)); S.enemies = S.enemies.filter(en => en.ransom); }
   if (u === "restore") { S.enemies.filter(en => en.ransom).forEach(en => blocked(en.key, "backup", "restore")); S.enemies = S.enemies.filter(en => !en.ransom); S.frozen.clear(); }
   if (u === "deepfake") S.reqs.slice().forEach(q => answer(q.id, true));
   addLog("info", `必殺技「${U.name}」発動！${U.desc}`, U.name);
@@ -335,12 +436,19 @@ function showTut() {
   document.querySelectorAll(".focus").forEach(el => el.classList.remove("focus"));
   S.dirty = true;
   if (!t) { box.hidden = true; return; }
-  box.hidden = false; $("tutText").textContent = t.text;
+  box.hidden = false; typeText($("tutText"), t.text);
+  pop(box.querySelector(".tutbox"), 0);
   $("tutNext").hidden = t.wait !== "next";
   $("tutNext").textContent = S.tut === D.tutorial.length - 1 ? "はじめる" : "次へ";
   if (t.focus && $(t.focus)) $(t.focus).classList.add("focus");
 }
-$("tutNext").onclick = () => { S.tut++; showTut(); };
+function tutAdvance() {
+  if (typeSkip()) return;
+  const t = curTut();
+  if (t && t.wait === "next") { S.tut++; showTut(); }
+}
+$("tutNext").onclick = ev => { ev.stopPropagation(); tutAdvance(); };
+$("tut").addEventListener("click", ev => { if (!ev.target.closest("button")) tutAdvance(); });
 const paused = () => { const t = curTut(); return S.over || S.userPause || !$("modal").hidden || (t && t.wait !== "block"); };
 
 function modal(html) { $("mbox").innerHTML = html; $("modal").hidden = false; const b = $("mbox").querySelector("button"); if (b) b.focus(); }
@@ -442,7 +550,16 @@ $("actions").addEventListener("click", ev => { const b = ev.target.closest("butt
 $("ults").addEventListener("click", ev => { const b = ev.target.closest("button[data-u]"); if (b && !S.over && !curTut()) useUlt(b.dataset.u); });
 $("reqs").addEventListener("click", ev => { const b = ev.target.closest("button[data-q]"); if (b) answer(+b.dataset.q, b.dataset.v === "1"); });
 $("pause").onclick = pauseMenu;
-document.addEventListener("keydown", ev => { if (ev.key === "Escape" && S && !S.over && !$("game").hidden && $("modal").hidden) pauseMenu(); });
+document.addEventListener("keydown", ev => {
+  const next = ev.key === "Enter" || ev.key === " " || ev.key === "ArrowRight";
+  if (brief && !$("modal").hidden && (next || ev.key === "ArrowLeft")) {
+    ev.preventDefault();
+    if (ev.key === "ArrowLeft") { if (brief.i > 0) { brief.i--; showBrief(); } } else briefNext();
+    return;
+  }
+  if (next && S && !S.over && !$("game").hidden && $("modal").hidden && curTut() && !ev.target.closest(".node")) { ev.preventDefault(); tutAdvance(); return; }
+  if (ev.key === "Escape" && S && !S.over && !$("game").hidden && $("modal").hidden) pauseMenu();
+});
 
 // 画面：一時停止、タイトル、ステージ選択、図鑑、設定
 function pauseMenu() {
@@ -455,6 +572,7 @@ function pauseMenu() {
   $("pT").onclick = showTitle;
 }
 function showTitle() {
+  brief = null;
   closeModal(); $("tut").hidden = true;
   if (S) S.over = true;
   $("game").hidden = true; $("title").hidden = false;
