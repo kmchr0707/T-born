@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LEAK/LOCK</title>
-<meta name="claude:search" content="情報漏洩をテーマにしたリアルタイムの防衛ゲーム。黒地のネットワーク図に守りを置き、時間とともに増えるサイバー攻撃から町のお店や学校、病院の情報を制限時間まで守り切ります。タイトル画面、ステージ選択、設定、チュートリアル付き。ハッカー風のタワーディフェンス型学習ゲーム。">
+<meta name="claude:search" content="情報漏洩をテーマにしたリアルタイムの防衛ゲーム。黒地のネットワーク図に守りを置き、7ステージで町の施設を守り、ミラージュを倒します。タイトル画面、ステージ選択、設定、チュートリアル付き。ハッカー風のタワーディフェンス型学習ゲーム。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Noto+Sans+JP:wght@400;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -16,11 +16,11 @@
   <div class="tinner">
     <p class="boot">root@minatohara:~$ ./leaklock --start</p>
     <h1>LEAK<span>/</span>LOCK</h1>
-    <p class="lead">2026年の町ミナトハラ。サイバー攻撃から、町の情報を守り切れ。</p>
+    <p class="lead">全7ステージで町の情報を守り、黒幕ミラージュを倒そう。</p>
     <div id="cast" aria-hidden="true"></div>
     <nav class="menu">
       <button id="tStart" class="primary">はじめる</button>
-      <button id="tSelect">ステージをえらぶ</button>
+      <button id="tSelect">ステージマップ</button>
       <button id="tGallery" aria-haspopup="dialog">図鑑</button>
       <button id="tBook" hidden>必殺技の図鑑</button>
       <button id="tSettings">設定</button>
@@ -40,6 +40,10 @@
 
   <main class="play">
     <section class="board" id="board">
+      <section id="mission" hidden aria-label="作戦状況">
+        <div><b id="missionGoal"></b><strong id="waveIndex"></strong></div>
+        <div><span id="waveNext"></span><b id="bossStatus" hidden></b></div>
+      </section>
       <div id="lessonCue" role="status" hidden><b></b><span></span></div>
       <div id="signal">
         <div id="portrait" aria-hidden="true"></div>
@@ -163,7 +167,7 @@
     const state = window.LL_DEBUG.S;
     if (!state) return;
     const event = state.log.findLast(l => l.type === 'leak' && l.text.includes('（情報 -'));
-    const ai = state.st.boss && !state.globals.has('airule');
+    const ai = (state.aiLive || state.st.drill && state.st.boss) && !state.globals.has('airule');
     const recent = event && state.t - event.t < 6;
     const enemy = recent && Object.values(data.enemies).find(e => event.text.startsWith(e.name + '：'));
     const kind = enemy ? enemy.kind : ai ? 'boss' : '';
@@ -317,7 +321,7 @@
       stats[key][field]++;
       changed = true;
     }
-    if (!bossSeen && s.st.boss && s.t > 0) {
+    if (!bossSeen && s.aiLive && s.t > 0) {
       count(s.st.boss, 'seen');
       bossSeen = true;
     }
@@ -352,7 +356,6 @@
   const alternatives = { mfa: ['door'], door: ['mfa'], patch: ['door'], backup: ['patch', 'door'], carry: ['encrypt'], watch: ['split'] };
   function guidance(s) {
     const path = s.st.path;
-    const guided = s.st.guide || s.st.tutorial;
     const wait = byId('hints').querySelector('[data-state="wait"]');
     const sp = wait && s.spawns[wait.dataset.k];
     const en = s.enemies.find(e => !e.ransom);
@@ -392,7 +395,7 @@
         spoof:[null,'phone']
       })[kind] || [];
       if (kind === 'spoof') text = '依頼が来たら別の方法で本人確認。';
-    } else if (s.st.boss && !s.globals.has('airule')) {
+    } else if (s.aiLive && !s.globals.has('airule')) {
       key = s.st.boss;
       phase = '社外AIへ流出中';
       action = 'airule';
@@ -402,6 +405,9 @@
       phase = '対応済み';
       text = '予兆への対策は完了。次の動きに備えよう。';
     }
+    const subject = s.reqs[0]?.sp.enemy || (s.frozen.size ? 'hitojichi' : en?.key || sp?.enemy || key);
+    const help = s.st.tutorial || s.frozen.size ? 2 : subject ? (sp?.enemy === subject ? sp.help : window.LL_DEBUG.helpFor(subject)) : 0;
+    const guided = help > 0;
     let waitSec = 0;
     if (action && cooling(s, action) > 0) {
       const alt = (alternatives[action] || []).find(id => s.avail.has(id) && !cooling(s, id) &&
@@ -418,7 +424,7 @@
       const w = data.actions.find(x => x.id === action);
       text = '「' + (w.skill || w.name) + '」はクールタイム中（あと' + waitSec + '秒）。使えるようになるまで待とう。';
     }
-    if (!guided && !s.reqs.length) text = 'このステージからガイドはなし。予兆を読んで、自分で守りを選ぼう。';
+    if (!guided && subject) text = '予兆を読んで対処しよう。迷ったら「守りの対応表」へ。';
     const name = s.st.nodes.find(n => n.id === place)?.name;
     if (a) {
       const global = a.target.includes('global');
@@ -430,6 +436,7 @@
         text = '予兆へのおすすめ　「' + (a.skill || a.name) + '」' + (global || !name ? '' : ' → ' + name);
       }
     }
+    if (help === 1 && a) text = 'ヒント　「' + a.name + '」を使おう。';
     const panel = byId('signal');
     panel.classList.toggle('danger',urgent);
     const face = byId('portrait');
@@ -458,7 +465,7 @@
       }
     }
     for (const node of map.querySelectorAll('.node')) {
-      node.classList.toggle('destination',!!a && !s.sel && !a.target.includes('global') && node.dataset.id === place);
+      node.classList.toggle('destination',help === 2 && !!a && !s.sel && !a.target.includes('global') && node.dataset.id === place);
     }
   }
   // 説明中の注目先。元の台本・選択状態・配置先を読むだけで進行には介入しない。

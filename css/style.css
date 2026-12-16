@@ -438,3 +438,49 @@ body:has(#guide[open]) #mbox{display:none}
   #placeHint span{margin-right:6px}
 }
 #map.choosing .node.place-ok.drop>rect:first-child{stroke:#fff;stroke-width:6;fill:#123b43}
+
+/* 防衛作戦の進行、出現予告、休憩 */
+#mission{flex:none;margin-bottom:6px;background:linear-gradient(110deg,#092128,#071119);border:1px solid #1d5058;padding:7px 12px}
+#mission>div{display:flex;align-items:center;justify-content:space-between;gap:5px 14px;flex-wrap:wrap}
+#missionGoal,.road strong{color:var(--gold)}
+#waveIndex{color:var(--lock);font:700 14px var(--mono)}
+#waveNext{color:#c4d9df;font-size:13px}
+#mission.boss-wave{border-color:#e95268;background:linear-gradient(100deg,#360f20,#100e1a)}
+#bossStatus{color:#ff9aa7;font-size:14px}
+#bossStatus span{letter-spacing:.13em}
+.wave-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--mute);margin:12px 0}
+.wave-foe{display:inline-flex;align-items:center;padding:4px 9px;color:var(--ink);font-size:14px;border:1px solid var(--line);background:#0d1d25;border-radius:6px}
+.wave-break h4{color:var(--lock);font-family:var(--mono)}
+.wave-break .row button{width:100%}
+.road{display:grid;gap:8px;margin:12px 0}
+.road button{position:relative;display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:12px;padding:8px;text-align:left;border:1px solid #286360;background:#0a1c20}
+.road button>b{border:1px solid var(--lock);border-radius:50%;height:40px;display:grid;place-items:center;color:var(--lock);font:700 14px var(--mono)}
+.road button:not(:last-child)::after{content:"";position:absolute;top:100%;left:28px;height:10px;border-left:2px solid #2ef2c088}
+.road button.rival{border-color:#c44c69;background:#291220}
+.road button:disabled{opacity:.6}
+.road button:enabled:hover{border-color:var(--gold)}
+.road small{display:block;color:#9bc0c3}
+.road strong{font-size:13px}
+@media(max-width:620px){
+  #mission{padding:5px 8px;font-size:13px}
+  #waveIndex,#waveNext{font-size:12px}
+  .road button{gap:5px;font-size:13px}
+  .road strong{font-size:11px}
+  .road strong>span{display:none!important}
+}
+
+#actions button:is(.lesson-target,.suggested):not(:disabled) .pl{color:#362904}
+@media(max-width:900px){
+  .game{--abar:202px}
+  .tut{bottom:202px}
+  .game #actions{grid-auto-columns:minmax(174px,1fr);grid-template-rows:repeat(2,74px)}
+  .game #actions button{position:relative;line-height:1.1;padding:3px 6px}
+  .game #actions button .sk,.game #actions button .pl{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.2}
+  .game #actions button .sk{font-size:12px}
+  .game #actions button::before{position:absolute;right:6px;bottom:6px}
+  .game #actions button small{font-size:11px}
+  .game.aiming .map-area,.game.aiming #map{max-height:max(120px,calc(100dvh - 414px))}
+  #bossStatus>span:first-child{display:none!important}
+  #bossStatus{font-size:12px}
+  #mission>div{gap:1px 6px}
+}

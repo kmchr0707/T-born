@@ -25,11 +25,12 @@ const CFG = Object.assign({ speed: 1, diff: "normal", tutorial: "auto", scan: tr
 const DIFF = { easy: { warn: 12, edge: 1.4, name: "やさしい" }, normal: { warn: R.warnSec, edge: 1, name: "ふつう" }, hard: { warn: 5, edge: 0.75, name: "むずかしい" } };
 const book = new Set(store.get("book", []));
 const best = store.get("best", {}); // ステージごとの自己ベスト { id: { score, rank } }
+// 旧版の町役場クリアはそのまま保存し、新しい最終決戦は別のIDで記録する。
 const cleared = new Set(store.get("cleared", []));
 // ステージの危険度（rules.levels）。ステージが進むほど敵が速く、予兆が遅く、トラブルの間隔が短くなる
-const levelOf = st => (R.levels && R.levels[(st.level || 1) - 1]) || { edge: 1, warn: 0, gap: R.escalate.gap, minGap: R.escalate.minGap };
+const levelOf = st => (R.levels && R.levels[(st.level || 1) - 1]) || { edge: 1, warn: 0 };
 const LV = () => levelOf(S.st);
-const warnSec = () => Math.max(3, DIFF[CFG.diff].warn + LV().warn);
+const warnSec = () => S.st.tutorial ? Math.max(3, DIFF[CFG.diff].warn + LV().warn) : S.st.warn + (CFG.diff === "easy" ? 3 : CFG.diff === "hard" ? -1 : 0);
 const edgeSec = () => R.edgeSec * DIFF[CFG.diff].edge * LV().edge;
 const reduceMotion = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 // 文字を少しずつ出す（もう一度押すと全部表示）
@@ -47,20 +48,106 @@ function pop(el, delay) {
 }
 document.body.classList.toggle("scan", CFG.scan);
 
-// 決まった敵に、時間とともに間隔が短くなるランダムなトラブルを足した予定表を作る
+// 本編は各WAVEの待ち行列から、受け持てる分だけ予兆に移す。
+// 既存のスケジュールを追記式にして敵の番号・図鑑・ログの対応を保つ。
+const stars = store.get("missionStars", {});
+const practice = store.get("encounterPractice", {});
+function learn(key, result) {
+  if (S.st.tutorial) return;
+  const rec = practice[key] ||= { seen:0, misses:0 };
+  if (result === "seen") rec.seen++;
+  else rec.misses = result === "guard" ? 0 : rec.misses + 1;
+  store.set("encounterPractice", practice);
+}
+function helpFor(key) {
+  const rec = practice[key];
+  if (!rec || rec.misses >= 2 || rec.seen < 2) return 2;
+  return rec.seen === 2 ? 1 : 0;
+}
 function buildSchedule(st) {
-  const list = st.spawns.map(s => ({ ...s }));
-  const E = R.escalate, L = levelOf(st);
-  if (!st.tutorial && E && st.spawns.length) {
-    let t = L.start || E.start, gap = L.gap;
-    while (t < st.time - 6) {
-      const pick = st.spawns[Math.floor(Math.random() * st.spawns.length)];
-      list.push({ ...pick, time: Math.round(t), extra: true });
-      gap = Math.max(L.minGap, gap * E.shrink);
-      t += gap;
-    }
+  return st.tutorial ? st.spawns.map(sp => ({...sp})) : [];
+}
+function enemyLine(keys) {
+  return keys.map(k => '<span class="wave-foe">' + foeHead(k,36) + esc(D.enemies[k].name) + '</span>').join(' → ');
+}
+const waveName = (st,i) => st.boss ? ["第1形態・侵入","第2形態・偽の電話","第3形態・AI流出"][i] : "WAVE " + (i+1) + " / " + st.waves.length;
+function startWave(index) {
+  const st = S.st;
+  S.wave = index;
+  S.waiting = st.waves[index].slice();
+  S.sel = null;
+  S.mapNote = "";
+  S.waveBlocks = 0;
+  S.aiLive = !!st.boss && index === 2;
+  if (S.aiLive) { meet(st.boss); learn(st.boss,"seen"); }
+  if (index) S.budget = Math.min(R.budgetMax,S.budget + 2);
+  S.dirty = S.mapDirty = true;
+  fillWave();
+}
+function fillWave() {
+  const st = S.st;
+  const occupied = S.spawns.length - S.done.size + S.reqs.length + S.enemies.length +
+    Number(S.aiLive && !S.globals.has("airule"));
+  const limit = st.cap - occupied;
+  for (let i=0; i<limit && S.waiting.length; i++) {
+    const enemy = S.waiting.shift(), attack = D.attacks[enemy];
+    const at = node(attack.at) ? attack.at : st.nodes.find(n => n.kind === "entrance").id;
+    const prev = S.spawns.at(-1);
+    const time = Math.max(S.t + warnSec(), (prev?.time ?? -10) + 3);
+    S.spawns.push({enemy, at, time, hint:attack.hint, help:helpFor(enemy)});
+    S.dirty = true;
   }
-  return list.sort((a, b) => a.time - b.time);
+}
+function waveProgress() {
+  const st = S.st;
+  fillWave();
+  if (S.waiting.length || S.done.size < S.spawns.length || S.enemies.length || S.reqs.length) return;
+  if (st.boss && S.wave > 0 && S.bossHp > D.enemies[st.boss].hp - S.wave) {
+    S.waiting.push("narisuma");
+    fillWave();
+    return;
+  }
+  if (S.aiLive && !S.globals.has("airule")) return;
+  if (S.wave === st.waves.length-1) {
+    if (st.mid && S.midHits < 3) { S.waiting.push(st.mid); fillWave(); return; }
+    return finish();
+  }
+  const next = S.wave + 1;
+  const lineup = st.waves[next];
+  const more = st.boss && next === 2 ? [st.boss,...lineup] : lineup;
+  const fresh = more.filter(k => !practice[k]?.seen && !seenBefore(S.idx).has(k));
+  modal(`<section class="wave-break"><h4>${waveName(st,S.wave)}　CLEAR</h4>
+    <h3>${waveName(st,next)}</h3>
+    <p>防御成功 ${S.waveBlocks} 回　情報 ${S.info}　業務 ${Math.round(S.work)}</p>
+    <p class="wave-line">${enemyLine(more)}</p>
+    ${fresh.length ? '<p class="term">初登場　'+ [...new Set(fresh)].map(k=>esc(D.enemies[k].name)).join('・')+'</p>' : ''}
+    <p>${st.boss && next===2 ? "偽の依頼を見破り、社外AIへの流出も止めよう。" : "予兆を見て、必要な守りを選ぼう。"}<br>準備中は時間が止まります。開始時に予算＋2（上限あり）。</p>
+    <div class="row"><button id="waveGo" class="ok">次のWAVEへ</button></div></section>`);
+  $("waveGo").onclick = () => { closeModal(); startWave(next); };
+}
+function renderMission() {
+  const st = S.st, el = $("mission");
+  el.hidden = !!st.tutorial;
+  if (el.hidden) return;
+  const pending = S.spawns.filter((sp,i) => !S.done.has(i));
+  const queue = [...pending.map(sp=>sp.enemy), ...S.waiting, ...(st.waves[S.wave+1] || [])].slice(0,3);
+  const boss = st.mid || st.boss;
+  const hp = st.mid ? 3-S.midHits : S.bossHp;
+  const target = st.mid ? "ヒトジチ　あと" + hp + "回" :
+    st.boss ? ["侵入をしのぐ","偽の電話を見破る","本人確認 ＋ AI流出阻止"][S.wave] : st.goal;
+  el.classList.toggle("boss-wave",!!boss);
+  $("missionGoal").textContent = "★ " + target;
+  $("waveIndex").textContent = waveName(st,S.wave);
+  $("waveNext").textContent = "出現順　" + (queue.map(k=>D.enemies[k].name).join(" → ") || "残る攻撃を防ごう");
+  const badge = $("bossStatus");
+  badge.hidden = !boss;
+  if (boss) {
+    const max = st.mid ? 3 : D.enemies[boss].hp;
+    const next = pending.find(sp=>sp.enemy === boss);
+    const countdown = next ? "・あと" + Math.ceil(next.time - S.t) + "秒" : "";
+    badge.innerHTML = foeHead(boss,36) + (st.mid ? "中ボス" + countdown : "ミラージュ") +
+      ' <span aria-label="残り'+hp+'">' + "◆".repeat(hp) + "◇".repeat(max-hp) + '</span>';
+  }
 }
 
 // opts: 練習のあとに本番を始めるとき（練習で会った敵と試した守りを渡す。飛ばしたときは {}）
@@ -70,7 +157,7 @@ function newStage(idx, opts) {
   const drill = !opts && !real.tutorial && keys.length > 0 && (CFG.tutorial === "always" || !drilled.has(real.id));
   const st = drill ? { ...real, name: "練習：" + real.place, tutorial: true, drill: true, time: 9999, spawns: [], crackEvery: 0, boss: null } : real;
   S = {
-    idx, st, t: 0, info: R.info, work: R.work, budget: R.budgetStart, bAcc: 0,
+    idx, st, wave:0, midHits:0, aiLive:false, t: 0, info: R.info, work: R.work, budget: R.budgetStart, bAcc: 0,
     spawns: buildSchedule(st),
     placed: {}, globals: new Set(), timers: { patch: {}, train: {}, test: 0 },
     cracks: new Set(), enemies: [], frozen: new Set(), active: {}, skill: {},
@@ -87,10 +174,12 @@ function newStage(idx, opts) {
   }
   if (!st.tutorial && carrySave && carrySave.idx !== idx) carrySave = null; // やり直しでは同じ分を持ち越す
   if (opts && opts.met) { opts.met.forEach(k => S.introduced.add(k)); opts.acts.forEach(a => { S.explained.add(a); taught.add(a); }); }
+  if (!st.tutorial) startWave(0);
+  if (!st.tutorial && cleared.has("hostage") && S.ults.has("restore")) S.skill.backup = R.skillToAwaken;
   if (st.crackEvery) addCracks();
   if (drill) addLog("info", "練習中：新しい守りを一つずつ試してみよう。ここでは情報が漏れても負けにならず、維持費やクールタイムもかからない。");
   else if (carryLeak > 0 && idx > 1) addLog("info", `前のステージで漏れた情報（${carryLeak}）が、この町のどこかで悪用されようとしている。漏洩は一度で終わらない。`);
-  if (!drill) addLog("info", st.intro + `　${st.time}秒間、守り切れば勝利。`);
+  if (!drill) addLog("info", st.intro + (st.tutorial ? "　25秒間守ろう。" : "　" + st.goal));
   closeModal();
   $("title").hidden = true; $("game").hidden = false;
   showTut();
@@ -99,7 +188,7 @@ function newStage(idx, opts) {
 }
 
 // ステージ前の練習：そのステージで新しく使える守りを、ゲームの中で一回ずつ試す（D.drills）
-const drilled = new Set(store.get("drilled", []));
+const drilled = new Set(store.get("waveDrills", []));
 const drillKeys = idx => {
   const st = D.stages[idx], DR = D.drills || {};
   return [...(st.unlock || []).filter(id => DR[id]), ...Object.keys(DR).filter(k => DR[k].stage === st.id)];
@@ -121,7 +210,7 @@ function buildDrill(idx, keys) {
   steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
     <p>このステージから、新しい守りが使えるようになる。本番の前に、ゲームの中で一回ずつ試してみよう。</p>
     <ul>${keys.map(k => `<li>${esc(drillName(k))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
-    lastRow: `<button class="ok" id="dGo">練習を始める</button><button id="dSkip">練習を飛ばして本番へ</button>` });
+    lastRow: `<button class="ok" id="dGo">練習を始める</button><button id="dSkip" ${drilled.has(st.id) ? "" : "hidden"}>練習を飛ばして本番へ</button>` });
   keys.forEach((k, i) => {
     const d = D.drills[k], a = ACT[k], name = drillName(k);
     steps.push({ wait: "pages", pages: [drillPage(k, i + 1, n)] });
@@ -154,7 +243,7 @@ function drillSetup(k) {
   (d.cracks || []).forEach(id => S.cracks.add(id));
   Object.entries(d.pre || {}).forEach(([id, l]) => (S.placed[id] = [...l]));
   if (d.enemy) {
-    const real = D.stages[S.idx], sp = real.spawns.find(x => x.enemy === d.enemy) || {};
+    const sp = D.attacks[d.enemy] || {};
     const lead = d.noBlock ? warnSec() + 6 : k === "verify" ? 2 : 3;
     S.spawns.push({ time: S.t + lead, enemy: d.enemy, at: d.at || first, hint: sp.hint || D.enemies[d.enemy].method });
   }
@@ -162,7 +251,7 @@ function drillSetup(k) {
 }
 function endDrill(skip) {
   const idx = S.idx, keys = drillKeys(idx);
-  drilled.add(D.stages[idx].id); store.set("drilled", [...drilled]);
+  drilled.add(D.stages[idx].id); store.set("waveDrills", [...drilled]);
   $("tut").hidden = true;
   newStage(idx, skip ? {} : { met: keys.map(k => D.drills[k].enemy || D.drills[k].boss), acts: keys });
 }
@@ -252,6 +341,7 @@ function tip(id, extra) {
 }
 // 説明と、それに関係する守りのページ（守りはまだ説明していないときだけ）
 function teach(id, act, head) {
+  if (S.st.tutorial) return;
   const before = S.queue.length; tip(id);
   const pg = S.st.tutorial || taught.has(act) ? [] : explainAct(act, head);
   if (pg.length) taught.add(act);
@@ -268,7 +358,7 @@ function explainAct(id, head) {
 // 前のステージまでに出てきた敵
 function seenBefore(idx) {
   const set = new Set();
-  D.stages.slice(0, idx).forEach(s => { s.spawns.forEach(sp => set.add(sp.enemy)); if (s.boss) set.add(s.boss); });
+  D.stages.slice(0, idx).forEach(s => { (s.waves ? s.waves.flat() : s.spawns.map(sp=>sp.enemy)).forEach(key=>set.add(key)); if (s.boss) set.add(s.boss); });
   return set;
 }
 const KIND_JA = { entrance: "入口", desk: "机", shared: "共有の場所", vault: "金庫", exit: "出口", global: "全体（場所を選ばない）" };
@@ -282,7 +372,10 @@ function stageBriefing(idx) {
   const st = D.stages[idx];
   const lvN = st.level || 1, lvMax = (R.levels || []).length || 5;
   const pages = [
-    `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}</p><p>${st.time}秒間、守り切れば勝利。</p>
+    `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}</p><p class="term">目標　${esc(st.goal)}　全${st.waves.length} WAVE</p>
+    <p>情報と業務を残して全WAVEを突破しよう。予兆と侵入は同時に最大${st.cap}件。</p>
+    <div class="wave-line">${enemyLine([...new Set(st.waves.flat().concat(st.boss || []))])}</div>
+    <p>★ クリア　★ 情報70以上　★ 流出ゼロ</p>
      <p>危険度 <b class="term">${"★".repeat(lvN)}${"☆".repeat(Math.max(0, lvMax - lvN))}</b><br><small>${esc(levelOf(st).note || "")}</small></p>`
   ];
   // 最初から効いてくるボスと、特定の敵に結びつかない守りだけは、始める前に説明する
@@ -295,7 +388,7 @@ function stageBriefing(idx) {
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
   const nu = (st.ults || []).filter(u => D.ultimates[u]);
   if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>`;
-  brief = { pages, i: 0 };
+  brief = { pages, i: 0, goLabel:"WAVE 1 を始める" };
   showBrief();
 }
 
@@ -304,7 +397,7 @@ function introCheck() {
   if (S.st.tutorial || brief || !$("modal").hidden) return;
   if (upcoming().pending.length >= 3) teach("crowd", "test", "予兆が重なったときの守り");
   if (S.work < 40) tip("lowWork");
-  if (S.queue.length && !document.querySelector("[data-banner]")) { brief = { pages: S.queue.shift(), i: 0, goLabel: "続ける" }; showBrief(); return; }
+  if (S.queue.length && (!document.querySelector("[data-banner]") || (S.spawns.length === S.done.size && !S.enemies.length && !S.reqs.length))) { brief = { pages: S.queue.shift(), i: 0, goLabel: "続ける" }; showBrief(); return; }
   const seen = seenBefore(S.idx);
   for (const x of upcoming().pending) {
     const key = x.s.enemy;
@@ -397,6 +490,11 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   const term = (ACT[how] && ACT[how].term) || (D.ultimates[how] && D.ultimates[how].name) || (how === "verify" ? "本人確認" : "");
   const head = how === "airule" ? `${e.name}の「社外のAIへの流出」を止めた。` : `${e.name}を止めた。`;
   if (!quiet) addLog("block", head + text, term, en, { key: enemyKey, how });
+  if (!quiet && !S.st.tutorial) {
+    S.waveBlocks++;
+    learn(enemyKey,"guard");
+    if (S.st.mid === enemyKey) S.midHits = Math.min(3,S.midHits + 1);
+  }
   const a = viaAction || how;
   if (ULT_OF[a] && S.ults.has(ULT_OF[a])) {
     S.skill[a] = (S.skill[a] || 0) + 1;
@@ -424,13 +522,16 @@ function leak(amount, enemyKey, extra) {
   hit(S.fxNode || S.st.path[S.st.path.length - 1], "leak");
   const e = D.enemies[enemyKey];
   const n = Math.round(amount);
+  if (S.st.drill) {
+    if (curTut()?.wait === "block") S.drillRetry = true;
+    return;
+  }
+  learn(enemyKey,"miss");
   S.info = Math.max(0, S.info - n);
   S.leaked += n;
   addLog("leak", `${e.name}：${extra || e.win}（情報 -${n}）`, e.term, undefined, { key: enemyKey, n });
   tip("leak");
   flash();
-  const tw = curTut();
-  if (S.st.drill && tw && tw.wait === "block") S.drillRetry = true;
 }
 function flash() { const b = $("board"); b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit"); }
 const vaultRate = () => (on("encrypt") ? 0 : (S.st.nodes.some(n => n.kind === "vault" && has(n.id, "encrypt")) ? D.damage.encryptRate : 1));
@@ -449,6 +550,7 @@ function spawn(sp) { atNode(sp.at, () => { hit(sp.at, "atk"); spawnAt(sp); }); }
 function spawnAt(sp) {
   const key = sp.enemy, e = D.enemies[key], first = S.st.path[0];
   meet(key);
+  learn(key,"seen");
   const mk = hidden => { S.enemies.push({ uid: ++uid, key, i: 0, p: 0, hidden }); S.mapDirty = true; return uid; };
   const enter = (hidden, text) => { const u = mk(hidden); addLog("enter", `${e.name}：${text || e.win}`, e.term, u, { key }); teach("enter", "split", "入り込んだ敵を遅らせる守り"); };
   switch (e.kind) {
@@ -569,7 +671,7 @@ function tick(dt) {
       S.enemies = S.enemies.filter(en => !en.ransom); S.frozen.clear(); S.mapDirty = true;
     } else S.work -= D.damage.freeze / 10 * dt * S.frozen.size;
   }
-  if (st.boss) {
+  if (S.aiLive || (st.drill && st.boss)) {
     if (S.globals.has("airule")) { if (!S.aiBlocked) { S.aiBlocked = true; blocked(st.boss, "airule"); } }
     else { S.aiAcc += dt; if (S.aiAcc >= 10) { S.aiAcc -= 10; S.fxNode = (st.nodes.find(n => n.id === "ai") || {}).id; leak(D.damage.aiDrip, st.boss, "社員が便利な社外のAIに会議資料を貼り付け、町の情報が流れ出した。"); S.fxNode = null; } }
   }
@@ -594,7 +696,9 @@ function tick(dt) {
   }
   if (S.info <= 0 || S.work <= 0) return gameOver();
   introCheck();
-  if (S.t >= st.time && !S.reqs.length && !curTut()) return finish();
+  if (!st.tutorial) {
+    if ($("modal").hidden && !brief && !S.queue.length) waveProgress();
+  } else if (S.t >= st.time && !S.reqs.length && !curTut() && !st.drill) return finish();
 }
 
 function answer(id, verify, timeout) {
@@ -606,6 +710,12 @@ function answerAt(q, verify, timeout) {
   const id = q.id;
   S.reqs = S.reqs.filter(r => r.id !== id);
   const boss = !!S.st.boss;
+  if (S.st.drill && !verify) {
+    S.reqs.push(q);
+    S.mapNote = "練習中です。いつもの連絡先で確かめよう。";
+    S.dirty = true;
+    return;
+  }
   if (verify) {
     S.work -= 2; blocked(q.sp.enemy, "verify");
     if (boss) bossHit();
@@ -701,11 +811,20 @@ function finish() {
   S.log.filter(l => l.type === "block" && ACT[l.how] && ACT[l.how].term).forEach(l => terms.set(ACT[l.how].term, `守り${nm(ACT[l.how])}のこと`));
   const next = D.stages[S.idx + 1];
   const nBad = nLeak + keys.reduce((a, k) => a + by[k].frozen, 0);
+  const earned = 1 + Number(S.info >= 70) + Number(S.leaked === 0);
+  if (!st.tutorial) {
+    stars[st.id] = Math.max(earned,stars[st.id] || 0);
+    store.set("missionStars",stars);
+  }
+  if (st.mid) { book.add("restore"); store.set("book",[...book]); }
   const sc = scoreOf(nBlock, nBad), prev = best[st.id];
   const isBest = !prev || sc.total > prev.score;
   if (isBest) { best[st.id] = { score: sc.total, rank: sc.rank.id }; store.set("best", best); }
   const pages = [
-    `<h3>${esc(st.name)} CLEAR</h3><p>${st.time}秒を守り切った！</p>
+    `<h3>${esc(st.name)} CLEAR</h3><p>${st.tutorial ? "パン屋を守り切った！" : "★".repeat(earned)+"☆".repeat(3-earned)+"　全"+st.waves.length+" WAVE 突破"}</p>
+     ${!st.tutorial ? '<p class="term">クリア ✓　情報70以上 '+(S.info>=70?'✓':'―')+'　流出ゼロ '+(S.leaked?'―':'✓')+'</p>' : ''}
+     ${st.mid ? '<p>ヒトジチ撃破！　必殺技「バックアップ復旧」を解放。</p>' : ''}
+     ${st.boss ? '<div class="town"><b>ミラージュ撃破　全7ステージクリア！</b><p>町の明かりが戻った。声を確かめ、情報を守る習慣が、ミナトハラに根づいた。</p></div>' : ''}
      <div class="rankbox rank-${sc.rank.id}"><b class="rank">${sc.rank.id}</b><div><span class="rname">${esc(sc.rank.name)}</span>
        <span class="rscore">SCORE <b data-score="${sc.total}">${sc.total.toLocaleString()}</b> / 10,000</span>
        ${isBest && prev ? `<span class="rbest">自己ベスト更新！（前回 ${prev.score.toLocaleString()}・${prev.rank}）</span>` : prev ? `<span class="rprev">自己ベスト ${prev.score.toLocaleString()}・${prev.rank}</span>` : ""}</div></div>
@@ -822,7 +941,7 @@ function tutAdvance() {
 }
 $("tutNext").onclick = ev => { ev.stopPropagation(); tutAdvance(); };
 $("tut").addEventListener("click", ev => { if (!ev.target.closest("button")) tutAdvance(); });
-const paused = () => { const t = curTut(); return S.over || S.userPause || !$("modal").hidden || (t && t.wait !== "block"); };
+const paused = () => { const t = curTut(); return (S.st.drill && S.reqs.length > 0) || S.over || S.userPause || !$("modal").hidden || (t && t.wait !== "block"); };
 
 function modal(html) { $("mbox").innerHTML = html; $("modal").hidden = false; const b = $("mbox").querySelector("button"); if (b) b.focus(); }
 function closeModal() { $("modal").hidden = true; }
@@ -866,6 +985,7 @@ function upcoming() {
   const list = [];
   const used = new Set();
   S.spawns.forEach((s, k) => {
+    if (S.st.id === "tutorial" && k > S.done.size) return;
     let state;
     if (S.done.has(k)) {
       const r = S.results[k];
@@ -892,6 +1012,7 @@ function upcoming() {
 
 function renderSide() {
   const st = S.st, tw = curTut();
+  renderMission();
   $("stageName").textContent = st.name;
   const fee = S.st.tutorial ? 0 : feeTotal(), short = fee > 0 && S.budget < fee;
   const nextIn = S.budget >= R.budgetMax ? 0 : Math.max(0, Math.ceil((regenSec() - S.bAcc) / incomeRate()));
@@ -920,7 +1041,7 @@ function renderSide() {
       ${x.state === "wait" ? `<i style="position:absolute;left:0;bottom:0;height:2px;background:var(--leak);width:${Math.max(0, Math.min(100, left / win * 100))}%"></i>` : ""}</li>`;
   }).join("");
   if (hs.length > MAXH) h += `<li class="calm">ほかに ${hs.length - MAXH} 件の予兆</li>`;
-  if (st.boss) h += `<li><small>BOSS・${esc(D.enemies[st.boss].name)}（残り ${S.bossHp}）</small>${S.globals.has("airule") ? "AIへの出口は決まりで閉じている。" : "社員が便利な社外のAIに資料を貼り付けている。10秒ごとに情報が流れ出す。"}</li>`;
+  if (S.aiLive || (st.drill && st.boss)) h += `<li><small>BOSS・${esc(D.enemies[st.boss].name)}（残り ${S.bossHp}）</small>${S.globals.has("airule") ? "AIへの出口は決まりで閉じている。" : "社員が便利な社外のAIに資料を貼り付けている。10秒ごとに情報が流れ出す。"}</li>`;
   const prev = new Set([...$("hints").querySelectorAll("li[data-k]")].map(li => li.dataset.k + li.dataset.state));
   $("hints").innerHTML = h || `<li class="calm">今のところ目立った動きはない。守りを見直すチャンス。</li>`;
   $("hints").querySelectorAll("li[data-k]").forEach(li => { if (!prev.has(li.dataset.k + li.dataset.state)) pop(li, 0); });
@@ -960,7 +1081,7 @@ function renderSide() {
 function renderLive() {
   const g = (id, v) => { const el = $(id); el.querySelector("i").style.width = Math.max(0, v) + "%"; el.querySelector("em").textContent = Math.max(0, Math.round(v)); };
   g("gInfo", S.info); g("gWork", S.work);
-  $("time").textContent = S.st.drill ? "練習中" : clock(Math.max(0, S.st.time - S.t));
+  $("time").textContent = S.st.drill ? "練習中" : S.st.tutorial ? clock(Math.max(0, S.st.time - S.t)) : "STAGE " + S.idx + "/7";
   $("bfill").style.width = (S.budget >= R.budgetMax ? 100 : S.bAcc / regenSec() * 100) + "%";
   drawFoes();
 }
@@ -1228,7 +1349,7 @@ document.addEventListener("keydown", ev => {
 // 画面：一時停止、タイトル、ステージ選択、図鑑、設定
 function pauseMenu() {
   if (!S || S.over) return;
-  modal(`<h3>PAUSE</h3><p>${esc(S.st.name)}　のこり ${clock(Math.max(0, S.st.time - S.t))}</p>
+  modal(`<h3>PAUSE</h3><p>${esc(S.st.name)}　${S.st.tutorial ? "練習中" : waveName(S.st,S.wave)}</p>
     <div class="list"><button id="pR">再開する</button><button id="pA">最初からやり直す</button><button id="pS">設定</button><button id="pT">タイトルへ</button></div>`);
   $("pR").onclick = closeModal;
   $("pA").onclick = () => newStage(S.idx);
@@ -1244,11 +1365,18 @@ function showTitle() {
 }
 function back(fn) { return `<div class="row"><button id="mBack">もどる</button></div>`; }
 function selectStage() {
-  modal(`<h3>ステージをえらぶ</h3><div class="list">${D.stages.map((st, i) => {
-    const open = i === 0 || cleared.has(D.stages[i - 1].id) || cleared.has(st.id);
-    return `<button data-s="${i}" ${open ? "" : "disabled"}>${esc(st.name)}<span>${cleared.has(st.id) ? (best[st.id] ? `CLEAR・${best[st.id].rank}` : "CLEAR") : open ? st.time + "秒" : "LOCKED"}</span></button>`;
-  }).join("")}</div>${back()}`);
-  $("mbox").querySelectorAll("[data-s]").forEach(b => (b.onclick = () => newStage(+b.dataset.s)));
+  const count = D.stages.filter(st=>!st.tutorial && cleared.has(st.id)).length;
+  modal(`<h3>ミナトハラ防衛作戦</h3><p>町の情報を守り、ミラージュを倒そう。　${count} / 7</p>
+    <div class="road">${D.stages.map((st,i)=>{
+      const open = i === 0 || cleared.has(D.stages[i-1].id) || cleared.has(st.id);
+      const rank = best[st.id]?.rank || "";
+      const score = stars[st.id] || 0;
+      const status = !open ? "未解放" : cleared.has(st.id) ? ("★".repeat(score) || "CLEAR")+" "+rank : "挑戦する";
+      return `<button data-s="${i}" class="${st.mid||st.boss?'rival':''}" ${open?'':'disabled'}>
+        <b>${i||'練習'}</b><span>${esc(st.place)}<small>${esc(st.goal||'操作を覚えよう')}</small></span>
+        <strong>${st.mid||st.boss ? foeHead(st.mid||st.boss,40):''}${esc(status)}</strong></button>`;
+    }).join("")}</div>${back()}`);
+  $("mbox").querySelectorAll("[data-s]").forEach(b => b.onclick = () => newStage(+b.dataset.s));
   $("mBack").onclick = closeModal;
 }
 function showBook() {
@@ -1270,7 +1398,7 @@ function settings(ret) {
   <p style="margin-top:12px"><button id="mReplay">チュートリアルと練習をもう一度見る</button><br><small id="mReplayNote">練習は、はじめてのステージでだけ出ます（このブラウザに記録）。押すと記録を消し、次の「はじめる」からチュートリアル、各ステージの前に練習がまた出ます。</small></p>
   <div class="row"><button class="ok" id="mBack">決定</button></div>`);
   $("mReplay").onclick = () => {
-    drilled.clear(); store.set("drilled", []); store.set("replayTutorial", true);
+    drilled.clear(); store.set("drilled", []); store.set("waveDrills", []); store.set("replayTutorial", true);
     $("mReplayNote").textContent = "記録を消しました。次の「はじめる」はチュートリアルから始まり、各ステージの前に練習が出ます。";
   };
   $("setForm").onchange = ev => {
@@ -1282,7 +1410,10 @@ function settings(ret) {
 $("tStart").onclick = () => {
   const replay = store.get("replayTutorial", false);
   if (replay) store.set("replayTutorial", false);
-  newStage(cleared.has("tutorial") && CFG.tutorial !== "always" && !replay ? 1 : 0);
+  const next = D.stages.findIndex(st=>!cleared.has(st.id));
+  if (replay || CFG.tutorial === "always") newStage(0);
+  else if (next < 0) selectStage();
+  else newStage(next);
 };
 $("tSelect").onclick = selectStage;
 $("tBook").onclick = showBook;
@@ -1300,7 +1431,7 @@ function loop(now) {
   }
   requestAnimationFrame(loop);
 }
-window.LL_DEBUG = { get S() { return S; }, tick, newStage };
+window.LL_DEBUG = { get S() { return S; }, tick, newStage, helpFor };
 showTitle();
 requestAnimationFrame(loop);
 }
