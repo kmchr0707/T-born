@@ -13,6 +13,7 @@ const MONO = "JetBrains Mono,monospace";
 let S = null;
 let uid = 0;
 let carryLeak = 0;
+let carrySave = null; // クリアしたときに残った予算（次のステージへ持ち越す）
 let last = 0;
 
 // 設定と進み具合（このブラウザに保存）
@@ -78,9 +79,15 @@ function newStage(idx, opts) {
   };
   st.nodes.forEach(n => (S.placed[n.id] = []));
   if (drill) { S.script = buildDrill(idx, keys); S.budget = R.budgetMax; }
+  S.feeAcc = 0; S.feePaid = 0; S.dropped = 0;
+  if (!st.tutorial && carrySave && carrySave.idx === idx && carrySave.n > 0) {
+    S.budget = Math.min(R.budgetMax, S.budget + carrySave.n);
+    addLog("info", `前のステージで残した予算から ${carrySave.n} を持ち越した。`);
+  }
+  if (!st.tutorial && carrySave && carrySave.idx !== idx) carrySave = null; // やり直しでは同じ分を持ち越す
   if (opts && opts.met) { opts.met.forEach(k => S.introduced.add(k)); opts.acts.forEach(a => { S.explained.add(a); taught.add(a); }); }
   if (st.crackEvery) addCracks();
-  if (drill) addLog("info", "練習中：新しい守りを一つずつ試してみよう。ここでは情報が漏れても負けにならない。");
+  if (drill) addLog("info", "練習中：新しい守りを一つずつ試してみよう。ここでは情報が漏れても負けにならず、維持費やクールタイムもかからない。");
   else if (carryLeak > 0 && idx > 1) addLog("info", `前のステージで漏れた情報（${carryLeak}）が、この町のどこかで悪用されようとしている。漏洩は一度で終わらない。`);
   if (!drill) addLog("info", st.intro + `　${st.time}秒間、守り切れば勝利。`);
   closeModal();
@@ -109,7 +116,7 @@ function buildDrill(idx, keys) {
   const st = D.stages[idx], n = keys.length, steps = [];
   steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
     <p>このステージから、新しい守りが使えるようになる。本番の前に、ゲームの中で一回ずつ試してみよう。</p>
-    <ul>${keys.map(k => `<li>${esc(drillName(k))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならない。</small></p>`],
+    <ul>${keys.map(k => `<li>${esc(drillName(k))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
     lastRow: `<button class="ok" id="dGo">練習を始める</button><button id="dSkip">練習を飛ばして本番へ</button>` });
   keys.forEach((k, i) => {
     const d = D.drills[k], a = ACT[k], name = drillName(k);
@@ -124,7 +131,7 @@ function buildDrill(idx, keys) {
   });
   steps.push({ wait: "pages", pages: [`<h4>練習のまとめ</h4><h3>このパターンなら、この守り</h3>
     <ul>${keys.map(k => `<li>${esc(D.drills[k].sign)} → <b class="term">${esc(drillName(k))}</b></li>`).join("")}</ul>
-    <p>本番では、敵がいくつも重なってやって来る。予兆を見て、どのパターンかを見分けよう。</p>`],
+    <p>本番では、敵がいくつも重なってやって来る。予兆を見て、どのパターンかを見分けよう。</p><p>守りは一度敵を止めると外れる。同じ場面がまた来たら、置き直そう。</p><p>本番では、置いている守りに10秒ごとの維持費がかかる。予兆を見てから置き、敵が過ぎたら外して予算を残そう。</p>`],
     lastRow: `<button class="ok" id="dGo">本番を始める</button>`, end: true });
   return steps;
 }
@@ -382,8 +389,22 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
     if (S.skill[a] === R.skillToAwaken) { tip("awaken"); ultBanner(ULT_OF[a]); }
     if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? ACT[a].name : "確かめる"}」が必殺技「${D.ultimates[ULT_OF[a]].name}」に覚醒した。`);
   }
+  consume(how);
   const tw = curTut();
   if (tw && tw.wait === "block") { S.tut++; showTut(); }
+}
+// 一度止めると外れる守り（rules.singleUse）。必殺技が止めたときは外れない
+function consume(how) {
+  if (!(R.singleUse || []).includes(how) || on(how)) return;
+  if (ACT[how].target[0] === "global") { if (!S.globals.delete(how)) return; }
+  else {
+    const nid = S.fxNode && has(S.fxNode, how) ? S.fxNode : Object.keys(S.placed).find(id => has(id, how));
+    if (!nid) return;
+    S.placed[nid] = S.placed[nid].filter(a => a !== how);
+  }
+  S.mapNote = `「${ACT[how].name}」は敵を止めて外れた。また来たら置き直そう。`;
+  S.mapDirty = S.dirty = true;
+  tip("spent");
 }
 function leak(amount, enemyKey, extra) {
   hit(S.fxNode || S.st.path[S.st.path.length - 1], "leak");
@@ -456,6 +477,47 @@ function spawnAt(sp) {
 // 敵の今いる場所（半分以上進んだら次の場所）
 const where = en => S.st.path[en.p < 0.5 ? en.i : Math.min(en.i + 1, S.st.path.length - 1)];
 
+// 予算のたまる速さ：業務ゲージが高いほど早い（100で1倍、0で0.4倍）
+const regenSec = () => LV().regen || R.budgetEvery;
+// クールタイム：のこり秒数（チュートリアルと練習では 0）
+const coolLeft = id => (S.st.tutorial ? 0 : Math.max(0, ((S.cool || {})[id] || 0) - S.t));
+const startCool = id => { const c = R.cooldown; if (c && !S.st.tutorial) { S.cool = S.cool || {}; S.cool[id] = S.t + c; } };
+const incomeRate = () => 0.4 + 0.6 * Math.max(0, Math.min(100, S.work)) / 100;
+// 今置いている守りの維持費（feeEvery 秒ごと）。置いた順に並べる
+function feeList() {
+  const F = R.fees || {}, list = [];
+  Object.entries(S.placed).forEach(([nid, l]) => l.forEach(a => { if (F[a] && !(a === "door" && on("firewall"))) list.push({ a, nid, fee: F[a], at: (S.placedAt || {})[nid + ":" + a] || 0 }); }));
+  S.globals.forEach(a => { if (F[a]) list.push({ a, fee: F[a], at: (S.placedAt || {})["*:" + a] || 0 }); });
+  return list.sort((x, y) => x.at - y.at);
+}
+const feeTotal = () => feeList().reduce((n, x) => n + x.fee, 0);
+function payFees() {
+  const list = feeList();
+  let due = list.reduce((n, x) => n + x.fee, 0);
+  if (!due) return;
+  const gone = [];
+  while (due > S.budget && list.length) {
+    const x = list.shift(); due -= x.fee;
+    if (x.nid) S.placed[x.nid] = S.placed[x.nid].filter(a => a !== x.a); else S.globals.delete(x.a);
+    gone.push(`「${ACT[x.a].name}」${x.nid ? `（${node(x.nid).name}）` : ""}`);
+  }
+  S.budget -= due; S.feePaid += due;
+  if (gone.length) {
+    S.dropped += gone.length;
+    addLog("info", `維持費が払えず、${gone.join("、")}が外れた。守りを置きすぎると、予算が続かない。`);
+    S.mapNote = `維持費が払えず、${gone.join("、")}が外れた。`; flash();
+  }
+  if (gone.length || S.budget < feeTotal()) budgetTip();
+  S.mapDirty = S.dirty = true;
+}
+function budgetTip() {
+  const T = D.budgetTip;
+  if (!T || shownTips.has("budget") || S.st.tutorial) return;
+  shownTips.add("budget");
+  S.queue.push([`<h4>先輩アオイより</h4><h3>${esc(T.head)}</h3><p>${esc(T.text)}</p>`]);
+}
+const mark = (nid, a) => { S.placedAt = S.placedAt || {}; S.placedAt[nid + ":" + a] = S.t; };
+
 function tick(dt) {
   const st = S.st;
   S.t += dt;
@@ -501,8 +563,9 @@ function tick(dt) {
   Object.values(S.placed).forEach(l => l.forEach(a => { if (!(a === "door" && on("firewall"))) up += ACT[a].upkeep || 0; }));
   S.globals.forEach(a => (up += ACT[a].upkeep || 0));
   S.work = Math.min(R.work, S.work + (R.workRegen - up) / 10 * dt);
-  S.bAcc += dt;
-  if (S.bAcc >= R.budgetEvery) { S.bAcc -= R.budgetEvery; if (S.budget < R.budgetMax) { S.budget++; S.dirty = true; } }
+  S.bAcc += dt * incomeRate();
+  if (S.bAcc >= regenSec()) { S.bAcc -= regenSec(); if (S.budget < R.budgetMax) { S.budget++; S.dirty = true; } }
+  if (!st.tutorial && R.feeEvery) { S.feeAcc += dt; if (S.feeAcc >= R.feeEvery) { S.feeAcc -= R.feeEvery; payFees(); } }
   if (st.crackEvery && S.t >= S.nextCrack) { S.nextCrack += st.crackEvery; addCracks(); }
   S.reqs.filter(q => S.t >= q.until).forEach(q => answer(q.id, false, true));
   for (const k in S.active) if (S.active[k] <= S.t) { delete S.active[k]; S.dirty = true; }
@@ -579,6 +642,7 @@ function finish() {
   S.over = true;
   const st = S.st, tier = S.leaked === 0 ? "safe" : S.leaked <= 25 ? "small" : "big";
   carryLeak = S.leaked;
+  carrySave = { idx: S.idx + 1, n: Math.floor(S.budget * (R.budgetCarry || 0)) };
   cleared.add(st.id); store.set("cleared", [...cleared]);
   // 敵ごとにまとめる：止めた回数（どの守りで）、追い出した回数、漏れた量
   const caught = new Set(S.log.filter(l => l.type === "block" && l.en).map(l => l.en));
@@ -612,7 +676,9 @@ function finish() {
   const stars = tier === "safe" ? "★★★" : tier === "small" ? "★★☆" : "★☆☆";
   const pages = [
     `<h3>${esc(st.name)} CLEAR</h3><p>${st.time}秒を守り切った！　評価 <b class="term">${stars}</b></p>
-     <ul><li>止めた・追い出した：<b>${nBlock}</b>回</li><li>漏れた：<b>${nLeak}</b>回（情報 -${S.leaked}）</li><li>残りの業務ゲージ：<b>${Math.max(0, Math.round(S.work))}</b></li></ul>`,
+     <ul><li>止めた・追い出した：<b>${nBlock}</b>回</li><li>漏れた：<b>${nLeak}</b>回（情報 -${S.leaked}）</li><li>残りの業務ゲージ：<b>${Math.max(0, Math.round(S.work))}</b></li>
+     <li>維持費に使った予算：<b>${S.feePaid}</b>${S.dropped ? `（払えずに外れた守り ${S.dropped}）` : ""}</li>
+     <li>残った予算：<b>${S.budget}</b>${next && carrySave.n ? `（次のステージへ ${carrySave.n} 持ち越し）` : ""}</li></ul>`,
     `<h4>その後の町</h4><div class="town"><b>${esc(st.place)}</b><br>${esc(st.town[tier])}</div>`,
     `<h4>うまく守れたこと</h4><ul>${good.join("") || "<li>今回は止められた敵がいなかった。</li>"}</ul>`,
     `<h4>漏れたこと・次に試すこと</h4><ul>${bad.join("") || "<li>漏れはなし。完ぺきな守りだった！</li>"}</ul>`,
@@ -642,14 +708,15 @@ function clickNode(id) {
   }
   if (!a.target.includes(n.kind)) { S.mapNote = `「${a.name}」は${n.name}には置けない。`; S.dirty = true; return; }
   if (tw && tw.at && tw.wait === "place:" + a.id && id !== tw.at) { S.mapNote = `練習では「${node(tw.at).name}」に置いてみよう。`; S.dirty = true; return; }
-  if (S.budget < a.cost) { S.mapNote = "予算が足りない。少し待つと予算がたまる。"; S.dirty = true; return; }
+  if (coolLeft(a.id) > 0) { S.mapNote = `「${a.name}」はクールタイム中。あと${Math.ceil(coolLeft(a.id))}秒で使える。`; S.dirty = true; return; }
+  if (S.budget < a.cost) { S.mapNote = `予算が足りない。予算は${regenSec()}秒ごとに1回復する。`; S.dirty = true; return; }
   if (a.once !== undefined) {
-    S.budget -= a.cost; S.work -= a.once;
+    S.budget -= a.cost; S.work -= a.once; startCool(a.id);
     if (a.id === "patch") { S.cracks.delete(id); S.timers.patch[id] = S.t + a.duration; S.mapNote = `${n.name}のひびをふさいだ。`; }
     if (a.id === "train") { S.timers.train[id] = S.t + a.duration; S.mapNote = `${n.name}で練習をした。${a.duration}秒の間だまされにくい。`; }
   } else {
     if (has(id, a.id)) { S.mapNote = "もう置いてある。"; S.dirty = true; return; }
-    S.budget -= a.cost; S.placed[id].push(a.id); S.mapNote = `${n.name}に「${a.name}」を置いた。`;
+    S.budget -= a.cost; S.placed[id].push(a.id); mark(id, a.id); startCool(a.id); S.mapNote = `${n.name}に「${a.name}」を置いた。` + ((R.fees || {})[a.id] && !S.st.tutorial ? `（維持費 ${R.fees[a.id]} / ${R.feeEvery}秒）` : "");
   }
   if (tw && tw.wait === "place:" + a.id) S.tut++;
   S.sel = null; S.mapDirty = S.dirty = true; showTut();
@@ -657,12 +724,13 @@ function clickNode(id) {
 function clickAction(id) {
   if (S.over || !S.avail.has(id)) return;
   const a = ACT[id];
+  if (coolLeft(id) > 0 && !(a.target[0] === "global" && S.globals.has(id))) { S.mapNote = `「${a.name}」はクールタイム中。あと${Math.ceil(coolLeft(id))}秒で使える。`; S.dirty = true; return; }
   if (a.target[0] === "global") {
     if (a.once !== undefined) {
       if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; }
-      S.budget -= a.cost; S.work -= a.once; S.timers.test = S.t + a.duration; S.mapNote = "外から試して、この先の敵の動きがわかった。";
+      S.budget -= a.cost; S.work -= a.once; startCool(id); S.timers.test = S.t + a.duration; S.mapNote = "外から試して、この先の敵の動きがわかった。";
     } else if (S.globals.has(id)) { S.globals.delete(id); S.mapNote = `「${a.name}」をやめた。`; }
-    else { if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; } S.budget -= a.cost; S.globals.add(id); S.mapNote = `「${a.name}」を始めた。`; }
+    else { if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; } S.budget -= a.cost; S.globals.add(id); mark("*", id); startCool(id); S.mapNote = `「${a.name}」を始めた。` + ((R.fees || {})[id] && !S.st.tutorial ? `（維持費 ${R.fees[id]} / ${R.feeEvery}秒）` : ""); }
     const tw = curTut();
     if (tw && tw.wait === "place:" + id && (a.once !== undefined || S.globals.has(id))) { S.tut++; showTut(); }
     S.sel = null; S.dirty = true; return;
@@ -739,12 +807,28 @@ function ready(sp) {
   }
   return false;
 }
+// 今その敵を止める予定の「一度で外れる守り」（同じ守りが二体目までは止められないことを予兆に出すため）
+function blockerOf(sp) {
+  const e = D.enemies[sp.enemy], at = sp.at, first = S.st.path[0], one = a => (R.singleUse || []).includes(a);
+  if (on("firewall")) return null;
+  const pick = (nid, a) => (one(a) && (nid === "*" ? S.globals.has(a) : has(nid, a)) ? nid + ":" + a : null);
+  switch (e.kind) {
+    case "key": return on("mfa") ? null : pick(at, "door") || pick(at, "mfa");
+    case "crack": return pick(at, "door");
+    case "ransom": return pick(at, "door") || (S.cracks.has(at) ? pick("*", "backup") : null);
+    case "insider": return pick(first, "watch");
+    case "open": return on("sweep") ? null : pick("shared", "patrol");
+    case "lost": return on("sweep") || on("encrypt") ? null : pick("*", "carry");
+  }
+  return null;
+}
 const SHOW = 3; // 対応済み・結果を残す秒数
 function upcoming() {
   const reveal = (S.timers.test || 0) > S.t || on("blackbox");
   const win = reveal ? 20 : warnSec();
   S.tags = S.tags || {}; S.tagN = S.tagN || 0;
   const list = [];
+  const used = new Set();
   S.spawns.forEach((s, k) => {
     let state;
     if (S.done.has(k)) {
@@ -754,7 +838,9 @@ function upcoming() {
       state = r.res;
     } else {
       if (s.time - S.t > win) return;
-      if (ready(s)) {
+      const b = ready(s) ? blockerOf(s) : null;
+      if (ready(s) && !(b && used.has(b))) {
+        if (b) used.add(b);
         if (S.readyAt[k] === undefined) S.readyAt[k] = S.t;
         if (S.t - S.readyAt[k] > SHOW) return; // 対応済みのまま数秒たったら、時間を待たずに消す
         state = "ready";
@@ -771,7 +857,11 @@ function upcoming() {
 function renderSide() {
   const st = S.st, tw = curTut();
   $("stageName").textContent = st.name;
-  $("budget").textContent = `${S.budget} / ${R.budgetMax}`;
+  const fee = S.st.tutorial ? 0 : feeTotal(), short = fee > 0 && S.budget < fee;
+  const nextIn = S.budget >= R.budgetMax ? 0 : Math.max(0, Math.ceil((regenSec() - S.bAcc) / incomeRate()));
+  $("budget").textContent = `${S.budget} / ${R.budgetMax}` + (nextIn ? `・+1は${nextIn}秒後` : "") + (fee ? `・維持費-${fee}（${Math.max(0, Math.ceil(R.feeEvery - S.feeAcc))}秒後）` : "");
+  $("budget").style.color = short ? "var(--leak)" : "";
+  $("budget").title = short ? "次の支払いで、古い守りから外れてしまう" : "";
   $("reqs").innerHTML = S.reqs.map(q => `<div class="req"><small>INCOMING CALL・のこり ${Math.max(0, Math.ceil(q.until - S.t))}秒</small>
     <p>${esc(q.sp.hint)}<br><b>「至急、情報を送ってほしい。今すぐ頼む。」</b></p>
     <div class="row"><button class="warn" data-q="${q.id}" data-v="0">すぐ対応する</button><button class="ok" data-q="${q.id}" data-v="1">別の方法で確かめる</button></div></div>`).join("");
@@ -801,9 +891,11 @@ function renderSide() {
   const only = tw && tw.only;
   $("actions").innerHTML = avail().map(a => {
     const act = a.target[0] === "global" ? S.globals.has(a.id) : anyPlaced(a.id);
-    const dis = S.over || (tw && (tw.wait === "next" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
-    const cost = `予算${a.cost}` + (a.upkeep ? `・業務-${a.upkeep}ずつ` : a.once ? `・業務-${a.once}` : "");
-    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}">${esc(a.name)}${(S.skill[a.id] || 0) >= R.skillToAwaken ? ` <b style="color:var(--gold)">★</b>` : ""}<small>${cost}</small></button>`;
+    const cl = Math.ceil(coolLeft(a.id)), act0 = a.target[0] === "global" && S.globals.has(a.id);
+    const dis = (cl > 0 && !act0) || S.over || (tw && (tw.wait === "next" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
+    const fe = (R.fees || {})[a.id] && !st.tutorial ? `・維持${R.fees[a.id]}` : "";
+    const cost = `予算${a.cost}${fe}` + (a.upkeep ? `・業務-${a.upkeep}` : a.once ? `・業務-${a.once}` : "");
+    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}">${esc(a.name)}${(S.skill[a.id] || 0) >= R.skillToAwaken ? ` <b style="color:var(--gold)">★</b>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
   }).join("");
   const srcs = Object.keys(ULT_OF);
   const ready = srcs.filter(s => (S.skill[s] || 0) >= R.skillToAwaken);
@@ -833,7 +925,7 @@ function renderLive() {
   const g = (id, v) => { const el = $(id); el.querySelector("i").style.width = Math.max(0, v) + "%"; el.querySelector("em").textContent = Math.max(0, Math.round(v)); };
   g("gInfo", S.info); g("gWork", S.work);
   $("time").textContent = S.st.drill ? "練習中" : clock(Math.max(0, S.st.time - S.t));
-  $("bfill").style.width = (S.budget >= R.budgetMax ? 100 : S.bAcc / R.budgetEvery * 100) + "%";
+  $("bfill").style.width = (S.budget >= R.budgetMax ? 100 : S.bAcc / regenSec() * 100) + "%";
   drawFoes();
 }
 
@@ -965,12 +1057,12 @@ function selectStage() {
   $("mBack").onclick = closeModal;
 }
 function showBook() {
-  modal(`<h3>敵の図鑑</h3><p>出会った敵が、ここに記録されます。</p><div class="book">${Object.entries(D.enemies).map(([k, e]) =>
-    metFoes.has(k) ? `<div><div style="display:flex;gap:10px;align-items:center">${foePortrait(k, 72)}<b>${esc(e.name)}</b></div><small>${esc(e.quote || "")}</small><br>${esc(e.trait || e.method)}<br><span class="term">現実では：${esc(e.term)}</span></div>`
-      : `<div class="no"><b>？？？</b><br>まだ出会っていない</div>`).join("")}</div><p class="credit" style="font-size:.8em;opacity:.7">キャラクターイラスト：ChatGPT（OpenAI）の画像生成AIを使用して制作</p>
-    <h3>必殺技の図鑑</h3><p>守りで敵を止めて覚醒させた必殺技が、ここに記録されます。</p><div class="book">${Object.entries(D.ultimates).map(([k, u]) =>
-    book.has(k) ? `<div><b>${esc(u.name)}</b><br>${esc(u.real)}</div>` : `<div class="no"><b>？？？</b><br>まだ覚醒していない</div>`).join("")}</div>${back()}`);
+  // 敵の図鑑はタイトルの「図鑑」（index.html の #gallery）にまとめた。ここは必殺技だけ
+  modal(`<h3>図鑑：必殺技</h3><p>守りで敵を止めて覚醒させた必殺技が、ここに記録されます。</p><div class="book">${Object.entries(D.ultimates).map(([k, u]) =>
+    book.has(k) ? `<div><b>${esc(u.name)}</b><br>${esc(u.real)}</div>` : `<div class="no"><b>？？？</b><br>まだ覚醒していない</div>`).join("")}</div>
+    <div class="row"><button id="toFoes">敵の図鑑へ</button><button id="mBack">もどる</button></div>`);
   $("mBack").onclick = closeModal;
+  $("toFoes").onclick = () => { closeModal(); if ($("tGallery")) $("tGallery").click(); };
 }
 function settings(ret) {
   const radio = (name, opts) => opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${String(CFG[name]) === String(v) ? "checked" : ""}>${l}</label>`).join("");

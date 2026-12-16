@@ -8,9 +8,18 @@ window.LL_DATA = {
     info: 100,          // 情報ゲージの初期値
     work: 100,          // 業務ゲージの初期値
     budgetStart: 4,     // ステージ開始時の予算
-    budgetEvery: 4,     // 予算が1増えるまでの秒数
-    budgetMax: 6,       // 予算の上限
+    budgetEvery: 4,     // 予算が1回復するまでの秒数（levels の regen がないときに使う。業務ゲージが低いほど遅くなる）
+    budgetMax: 10,      // 予算の上限
+    budgetCarry: 0.5,   // クリアしたとき、残った予算のうち次のステージへ持ち越す割合
+    // 維持費：置いている守りに、feeEvery 秒ごとにかかる予算（使い切りの守りにはかからない）
+    // 守りを置きっぱなしにすると予算が減り続け、払えなくなると古い守りから外れていく
+    feeEvery: 10,
+    fees: { door: 1, mfa: 1, watch: 1, split: 1, encrypt: 1, backup: 1, patrol: 1, carry: 1, airule: 1 },
+    // クールタイム：守りを一度使うと、同じ守りを次に使えるまでの秒数（全部の守りで共通。チュートリアルと練習では使わない）
+    cooldown: 5,
     workRegen: 1,       // 10秒ごとに回復する業務ゲージ
+    // 一度敵を止めると外れる守り（同じ場面をもう一度防ぐには、置き直す）。ここにない守りは置いている間ずっと効く
+    singleUse: ["door", "mfa", "watch", "patrol", "encrypt", "backup", "carry"],
     skillToAwaken: 2,   // 必殺技に覚醒するまでに必要な「止めた回数」
     warnSec: 8,         // 敵が来る何秒前に予兆を出すか
     edgeSec: 6,         // 敵が隣の場所へ進むのにかかる秒数
@@ -20,12 +29,13 @@ window.LL_DATA = {
     escalate: { start: 15, gap: 13, minGap: 4, shrink: 0.85 },
     // ステージの危険度（ステージの level で選ぶ）。設定の「むずかしさ」と掛け合わせて使う
     // edge: 敵の進む時間の倍率（小さいほど速い） / warn: 予兆が出るまでの秒数に足す数 / gap・minGap: 追加トラブルの最初の間隔・いちばん短い間隔
+    // regen: 予算が1回復するまでの秒数（業務ゲージが100のとき）。ゲームバランスはまずここで調整する
     levels: [
-      { edge: 1.6, warn: 5, start: 35, gap: 22, minGap: 10, note: "慣らしのステージ。敵はゆっくり進み、予兆もかなり早めに出る。" },
-      { edge: 1.3, warn: 3, start: 25, gap: 16, minGap: 7, note: "敵が少し速くなり、トラブルも増えてくる。" },
-      { edge: 1.1, warn: 1, start: 20, gap: 13, minGap: 5, note: "予兆から敵が来るまでの時間が短くなる。" },
-      { edge: 0.95, warn: 0, start: 15, gap: 11, minGap: 4, note: "敵が速く、トラブルが次々にやって来る。" },
-      { edge: 0.8, warn: -1, start: 15, gap: 9, minGap: 3.5, note: "いちばん危険。休むひまはない。" }
+      { edge: 1.6, regen: 3, warn: 5, start: 35, gap: 22, minGap: 10, note: "慣らしのステージ。敵はゆっくり進み、予兆もかなり早めに出る。" },
+      { edge: 1.3, regen: 3.5, warn: 3, start: 25, gap: 16, minGap: 7, note: "敵が少し速くなり、トラブルも増えてくる。" },
+      { edge: 1.1, regen: 4, warn: 1, start: 20, gap: 13, minGap: 5, note: "予兆から敵が来るまでの時間が短くなる。" },
+      { edge: 0.95, regen: 4.5, warn: 0, start: 15, gap: 11, minGap: 4, note: "敵が速く、トラブルが次々にやって来る。" },
+      { edge: 0.8, regen: 4.5, warn: -1, start: 15, gap: 9, minGap: 3.5, note: "いちばん危険。休むひまはない。" }
     ]
   },
 
@@ -44,25 +54,25 @@ window.LL_DATA = {
   // cost: 予算 / upkeep: 10秒ごとの業務ゲージの負担 / once: 使い切り（業務への一回だけの負担）/ duration: 効果の秒数
   // term: 振り返りの「現実では」に出す用語 / ult: 覚醒すると使える必殺技
   actions: [
-    { id: "door", name: "扉を閉める", target: ["entrance"], cost: 2, upkeep: 3,
+    { id: "door", name: "扉を閉める", target: ["entrance"], cost: 1, upkeep: 3,
       desc: "入口を閉じる。合鍵やひびから入る敵を止める。その入口の仕事も止まる。",
       term: "ファイアウォール", ult: "firewall" },
-    { id: "mfa", name: "鍵を二重にする", target: ["entrance"], cost: 2, upkeep: 1,
+    { id: "mfa", name: "鍵を二重にする", target: ["entrance"], cost: 1, upkeep: 1,
       desc: "合鍵を持った敵が入口を通れなくなる。",
       term: "多要素認証", ult: "mfa" },
     { id: "patch", name: "隙間をふさぐ", target: ["entrance"], cost: 1, once: 2, duration: 30,
       desc: "入口のひびを消し、30秒の間ひびができなくなる。",
       term: "ソフトの更新（パッチ）", ult: "zeroday" },
-    { id: "watch", name: "見張りを置く", target: ["desk", "shared", "vault"], cost: 2, upkeep: 0,
+    { id: "watch", name: "見張りを置く", target: ["desk", "shared", "vault"], cost: 1, upkeep: 0,
       desc: "その部屋に潜んでいる敵を見つけて追い出す。凍らされた部屋は元に戻せない。",
       term: "ログ監視", ult: "soc" },
     { id: "split", name: "部屋を分ける", target: ["desk", "shared"], cost: 2, upkeep: 2,
       desc: "その部屋から奥へ進む敵の速さが半分になる。",
       term: "アクセス権の最小化", ult: "zerotrust" },
-    { id: "encrypt", name: "中身を隠す", target: ["vault"], cost: 2, upkeep: 1,
+    { id: "encrypt", name: "中身を隠す", target: ["vault"], cost: 1, upkeep: 1,
       desc: "金庫の情報が持ち出されたり、端末ごとなくしたりしても、ほとんど読めなくなる。",
       term: "暗号化", ult: "encrypt" },
-    { id: "backup", name: "控えをとる", target: ["global"], cost: 2, upkeep: 0,
+    { id: "backup", name: "控えをとる", target: ["global"], cost: 1, upkeep: 0,
       desc: "データの控えを別の場所にとっておく。部屋を凍らされても、すぐに元に戻せる。",
       term: "バックアップ", ult: "restore" },
     { id: "patrol", name: "見回る", target: ["shared"], cost: 1, upkeep: 0,
@@ -213,11 +223,12 @@ window.LL_DATA = {
   // unlock: このステージから使えるようになる守り（前のステージの分はそのまま使える）
   // ults: このステージから覚醒できるようになる必殺技（ultimates のキー。前のステージの分もそのまま使える）
   // briefing: ステージの前の説明に添える一言
+  // guide: true のステージだけ、画面上部のガイドが「使う守りと場所」まで教える（序盤だけ）
   // spawns: time: 何秒後に来るか / enemy / at: 入口 / hint: 予兆
   // town: 「その後の町」の文章（守り切れた / 少し漏れた / たくさん漏れた）
   stages: [
     {
-      id: "tutorial", level: 1, name: "見習い初日：町のパン屋さん", place: "町のパン屋さん", time: 25, tutorial: true,
+      id: "tutorial", level: 1, guide: true, name: "見習い初日：町のパン屋さん", place: "町のパン屋さん", time: 25, tutorial: true,
       intro: "ミナトハラの町で一番古いパン屋さん。予約のお客さん名簿を守ろう。",
       unlock: ["door", "watch"], ults: [],
       nodes: [
@@ -239,7 +250,7 @@ window.LL_DATA = {
       }
     },
     {
-      id: "shop", level: 1, name: "ステージ1：町のネットショップ", place: "町のネットショップ", time: 75,
+      id: "shop", level: 1, guide: true, name: "ステージ1：町のネットショップ", place: "町のネットショップ", time: 75,
       intro: "町の特産品を売るネットショップ。会員の名前、住所、パスワードが狙われている。",
       unlock: ["mfa", "train"], ults: ["firewall", "mfa"],
       briefing: "だましのメールは扉では止まらない。人の側の守り「練習する」がカギになる。",
@@ -266,7 +277,7 @@ window.LL_DATA = {
       }
     },
     {
-      id: "school", level: 2, name: "ステージ2：ミナトハラ小学校", place: "ミナトハラ小学校", time: 75,
+      id: "school", level: 2, guide: true, name: "ステージ2：ミナトハラ小学校", place: "ミナトハラ小学校", time: 75,
       intro: "子どもたちの名簿や写真を扱う小学校。先生たちは忙しく、設定や持ち物の確認が後回しになりがち。",
       unlock: ["patrol", "carry", "encrypt"], ults: ["sweep", "encrypt"],
       briefing: "この学校の敵は外から攻めてこない。設定のミスやうっかりから情報がこぼれる。",
@@ -378,6 +389,7 @@ window.LL_DATA = {
   // 必要になった瞬間に出す説明（ゲーム中に一度だけ）
   // head: 見出し / text: 説明 / need: その守りが使えるときだけ出す
   tips: {
+    spent: { head: "守りは一度止めると外れる", text: "扉や見張りなどの守りは、敵を一度止めると役目を終えて外れる。同じ場所にまた予兆が出たら、置き直そう。続けて来るときは、クールタイムに気をつけて別の守りも使おう。" },
     crack: { head: "入口に「ひび」ができた！", text: "マップの赤いひび（VULN）は、更新していない古いソフトの弱点だ。放っておくと、スキマやヒトジチがここから入ってくる。", need: "patch" },
     enter: { head: "敵に入り込まれた！", text: "マップの「？」は、中に潜んでいる見えない敵。奥の金庫に着く前に「見張りを置く」で追い出そう。" },
     freeze: { head: "部屋が凍らされた！", text: "LOCKEDの部屋は仕事が止まり、業務ゲージが減り続ける。見張りでは元に戻せない。戻せるのは「控えをとる」だけだ。" },
@@ -405,7 +417,7 @@ window.LL_DATA = {
       after: "見回りで、開けっぱなしの共有リンクを見つけて閉じた。アケッパは扉からは来ないから、扉では止まらないよ。" },
     carry: { enemy: "okiwasure", at: "device",
       sign: "PCやUSBメモリを持ち帰る・なくした、という予兆が出たら",
-      after: "持ち歩く端末に大事な情報が入っていなかったので、なくしても何も漏れなかった。決まりを続けている間は、業務ゲージが少しずつ減るよ。" },
+      after: "持ち歩く端末に大事な情報が入っていなかったので、なくしても何も漏れなかった。決まりは一度止めると外れるから、また予兆が出たら決め直そう。" },
     encrypt: { enemy: "okiwasure", at: "device", place: "vault",
       sign: "持ち出しや置き忘れの予兆が出たけれど、決まりを作る余裕がないときは",
       after: "端末はなくしたけれど、中身が隠されていたので、読まれたのはほんの少しだった。金庫の中身を持ち出す敵にも効くよ。" },
@@ -429,6 +441,9 @@ window.LL_DATA = {
       after: "決まりのおかげで、社外のAIに町の情報を貼り付ける人がいなくなった。" }
   },
 
+  // 予算の説明（tips に足す。game.js が予算が足りなくなったときに出す）
+  budgetTip: { head: "維持費が払えなくなってきた", text: "置いている守りには、10秒ごとに維持費がかかる。払えなくなると、古い守りから外れてしまう。予兆が出ていない場所の守りは外して、予算をためておこう。予算は業務ゲージが高いほど早くたまる。" },
+
   // ダメージなどの数値
   damage: { vault: 20, open: 12, lost: 15, spoof: 15, aiDrip: 6, freeze: 8, encryptRate: 0.25 },
 
@@ -442,10 +457,10 @@ window.LL_DATA = {
     { text: "敵は机、ファイルと進んで、右の金庫（お客さん名簿）にたどり着くと情報が漏れる。敵は待ってくれない。時間とともに進んでくるよ。", wait: "next", focus: "board" },
     { text: "上のゲージを見て。情報ゲージは、情報が漏れると減る。", wait: "next", focus: "hud" },
     { text: "業務ゲージは、守りを固めすぎて仕事が止まると減っていく。どちらかが0になったら負けだよ。", wait: "next", focus: "hud" },
-    { text: "右上の予算は、時間とともにたまる。守りを置くと予算を使うよ。", wait: "next", focus: "hud" },
+    { text: "右上の予算は、時間とともにたまる。守りを置くと予算を使うよ。本番では、置いている守りに10秒ごとの維持費もかかるから、必要なときに必要な場所だけ守るのがコツ。", wait: "next", focus: "hud" },
     { text: "右の「予兆」を見て。予約サイトに、合鍵を持った敵が来そうだ。「扉を閉める」を選んで、マップの「予約サイト」をタップしてみて。", wait: "place:door", only: ["door"] },
-    { text: "扉を閉めると、そこからは入れない。でも予約サイトの仕事も止まるから、業務ゲージが少しずつ減っていくよ。時間を動かすから、敵がどうなるか見ていて。", wait: "block" },
-    { text: "合鍵の敵を止めた！次の予兆を見て。今度の敵は最初から中にいる「見えない敵」だ。扉では止まらないよ。「見張りを置く」を選んで「店員さんの机」に置いてみて。", wait: "place:watch", only: ["watch"] },
+    { text: "扉を閉めると、そこからは入れない。でも予約サイトの仕事も止まるから、業務ゲージが少しずつ減っていくよ。それに、扉は敵を一度止めると役目を終えて外れる。時間を動かすから、敵がどうなるか見ていて。", wait: "block" },
+    { text: "合鍵の敵を止めた！扉は外れたね。同じ入口にまた敵が来たら、置き直そう。次の予兆を見て。今度の敵は最初から中にいる「見えない敵」だ。扉では止まらないよ。「見張りを置く」を選んで「店員さんの机」に置いてみて。", wait: "place:watch", only: ["watch"] },
     { text: "見張りがあれば、潜んでいる敵を見つけて追い出せる。扉と見張り、守りを重ねるのが大事なんだ。", wait: "block" },
     { text: "見えない敵も追い出せた！あとは時間いっぱいまで自由に守ってみて。使わない守りはタップで外せるよ。業務ゲージが減りすぎないように気をつけてね。", wait: "next" }
   ]
