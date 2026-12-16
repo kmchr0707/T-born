@@ -202,15 +202,15 @@
   const foes = data.enemies;
   const keys = Object.keys(foes);
   const tips = {
-    bait: '机で「練習する」。侵入されたら進路に見張りを置く。',
-    key: '狙われた入口で「鍵を二重にする」か「扉を閉める」。',
-    crack: 'ひびのある入口で「隙間をふさぐ」。扉でも防げる。',
-    ransom: '入口のひびをふさぐ。凍結したら「控えをとる」で復旧。',
+    bait: '机で「フィッシング・ドリル」（練習する）。侵入されたら進路に見張りを置く。',
+    key: '狙われた入口で「ダブルロック（MFA）」（鍵を二重にする）か「ポートクローズ」（扉を閉める）。',
+    crack: 'ひびのある入口で「パッチ・シール」（隙間をふさぐ）。扉でも防げる。',
+    ransom: '入口のひびをふさぐ。凍結したら「バックアップ・リザーブ」（控えをとる）で復旧。',
     insider: '入口を通らない。机やその先に見張りを置く。',
-    lost: '「持ち出しを決める」で予防。金庫の暗号化で被害を軽減。',
-    open: '共有場所で「見回る」を使い、公開リンクを閉じる。',
+    lost: '「デバイス・ルール」（持ち出しを決める）で予防。金庫の暗号化で被害を軽減。',
+    open: '共有場所で「コンフィグ・パトロール」（見回る）を使い、公開リンクを閉じる。',
     spoof: '依頼には「別の方法で確かめる」で回答する。',
-    boss: '「AIの使い方を決める」で流出を止め、偽の依頼は本人確認する。'
+    boss: '「AIガバナンス」（AIの使い方を決める）で流出を止め、偽の依頼は本人確認する。'
   };
   const storageKey = 'leaklock.threats.v1';
   let saved = {}, persistent = true;
@@ -436,7 +436,7 @@
         text = '予兆へのおすすめ　「' + (a.skill || a.name) + '」' + (global || !name ? '' : ' → ' + name);
       }
     }
-    if (help === 1 && a) text = 'ヒント　「' + a.name + '」を使おう。';
+    if (help === 1 && a) text = 'ヒント　「' + (a.skill || a.name) + '」（' + a.name + '）を使おう。';
     const panel = byId('signal');
     panel.classList.toggle('danger',urgent);
     const face = byId('portrait');

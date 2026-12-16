@@ -202,20 +202,20 @@ const drillKeys = idx => {
 // 技名（大きく出す）と、何をするかの言葉（小さく出す）
 const sk = a => a.skill || a.name;
 const nm = a => a.skill ? `「${a.skill}」（${a.name}）` : `「${a.name}」`;
-const drillName = k => k === "verify" ? "別の方法で確かめる" : ACT[k].name;
+const drillName = k => k === "verify" ? "別の方法で確かめる" : sk(ACT[k]);
 function drillPage(k, i, n) {
   const d = D.drills[k], foe = d.enemy || d.boss, e = D.enemies[foe], a = ACT[k];
   const how = k === "verify" ? "電話のカードで「別の方法で確かめる」を押す" : a.target[0] === "global" ? `${nm(a)}のボタンを押す（場所は選ばない）` : `${nm(a)}を選んで、マップの「${node(d.place).name}」をタップして置く`;
   return `<h4>練習 ${i} / ${n}</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(foe, 110)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>
     <p><b>このパターン：</b>${esc(d.sign)}</p>
-    <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span><br>${esc(k === "verify" ? "いつもの連絡先にかけ直して、本物かどうか確かめる。" : a.desc)}</p>
+    <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span>${k === "verify" ? "" : `<small>（${esc(a.name)}）</small>`}<br>${esc(k === "verify" ? "いつもの連絡先にかけ直して、本物かどうか確かめる。" : a.desc)}</p>
     <p><small>${esc(how)}</small></p>`;
 }
 function buildDrill(idx, keys) {
   const st = D.stages[idx], n = keys.length, steps = [];
   steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
     <p>このステージから、新しい守りが使えるようになる。本番の前に、ゲームの中で一回ずつ試してみよう。</p>
-    <ul>${keys.map(k => `<li>${esc(drillName(k))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
+    <ul>${keys.map(k => `<li>${esc(k === "verify" ? "「別の方法で確かめる」" : nm(ACT[k]))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
     lastRow: `<button class="ok" id="dGo">練習を始める</button><button id="dSkip" ${drilled.has(st.id) ? "" : "hidden"}>練習を飛ばして本番へ</button>` });
   keys.forEach((k, i) => {
     const d = D.drills[k], a = ACT[k], name = drillName(k);
@@ -223,7 +223,7 @@ function buildDrill(idx, keys) {
     if (k === "verify") steps.push({ setup: k, wait: "block", text: "時間を動かすよ。電話がかかってきたら、右に出るカードで「別の方法で確かめる」を押してみて。" });
     else {
       const where = d.place ? `マップの「${st.nodes.find(x => x.id === d.place).name}」をタップしてみて。` : "押してみて。";
-      steps.push({ setup: k, wait: "place:" + k, only: [k], at: d.place, text: `右の予兆を見て。${d.sign.replace(/は$/, "")}、「${name}」の出番だ。「${name}」を${d.place ? "選んで、" + where : where}` });
+      steps.push({ setup: k, wait: "place:" + k, only: [k], at: d.place, text: `右の予兆を見て。${d.sign.replace(/は$/, "")}、${k === "verify" ? `「${name}」` : nm(a)}の出番だ。「${name}」を${d.place ? "選んで、" + where : where}` });
       if (!d.noBlock) steps.push({ wait: "block", text: "時間を動かすよ。敵がどうなるか見ていて。" });
     }
     steps.push({ wait: "next", text: (d.noBlock ? "" : "止めた！") + d.after });
@@ -505,7 +505,7 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   if (ULT_OF[a] && S.ults.has(ULT_OF[a])) {
     S.skill[a] = (S.skill[a] || 0) + 1;
     if (S.skill[a] === R.skillToAwaken) { tip("awaken"); ultBanner(ULT_OF[a]); }
-    if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? ACT[a].name : "確かめる"}」が必殺技「${sk(D.ultimates[ULT_OF[a]])}」に覚醒した。`);
+    if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? sk(ACT[a]) : "確かめる"}」が必殺技「${sk(D.ultimates[ULT_OF[a]])}」に覚醒した。`);
   }
   consume(how);
   const tw = curTut();
@@ -754,7 +754,7 @@ function gameOver() {
 function howName(how) {
   if (ACT[how]) return nm(ACT[how]);
   if (D.ultimates[how]) return `必殺技${nm(D.ultimates[how])}`;
-  return { verify: "「別の方法で確かめる」", deepfake: "必殺技「ディープフェイク検知」" }[how] || "守り";
+  return { verify: "「別の方法で確かめる」", deepfake: "必殺技「ディープフェイク・スキャナー」（ディープフェイク検知）" }[how] || "守り";
 }
 // その敵に効く守り（今のステージで使えるもの）
 function fixFor(key) {
@@ -829,7 +829,7 @@ function finish() {
   const pages = [
     `<h3>${esc(st.name)} CLEAR</h3><p>${st.tutorial ? "パン屋を守り切った！" : "★".repeat(earned)+"☆".repeat(3-earned)+"　全"+st.waves.length+" WAVE 突破"}</p>
      ${!st.tutorial ? '<p class="term">クリア ✓　情報70以上 '+(S.info>=70?'✓':'―')+'　流出ゼロ '+(S.leaked?'―':'✓')+'</p>' : ''}
-     ${st.mid ? '<p>ヒトジチ撃破！　必殺技「バックアップ復旧」を解放。</p>' : ''}
+     ${st.mid ? '<p>ヒトジチ撃破！　必殺技「バックアップ・リザレクション」（バックアップ復旧）を解放。</p>' : ''}
      ${st.boss ? '<div class="town"><b>ミラージュ撃破　全7ステージクリア！</b><p>町の明かりが戻った。声を確かめ、情報を守る習慣が、ミナトハラに根づいた。</p></div>' : ''}
      <div class="rankbox rank-${sc.rank.id}"><b class="rank">${sc.rank.id}</b><div><span class="rname">${esc(sc.rank.name)}</span>
        <span class="rscore">SCORE <b data-score="${sc.total}">${sc.total.toLocaleString()}</b> / 10,000</span>
@@ -908,9 +908,9 @@ function useUlt(src) {
   if (u === "soc") { S.enemies.filter(en => !en.ransom).forEach(en => atNode(where(en), () => blocked(en.key, "soc", "soc", false, en.uid))); S.enemies = S.enemies.filter(en => en.ransom); }
   if (u === "restore") { S.enemies.filter(en => en.ransom).forEach(en => blocked(en.key, "backup", "restore")); S.enemies = S.enemies.filter(en => !en.ransom); S.frozen.clear(); }
   if (u === "deepfake") S.reqs.slice().forEach(q => answer(q.id, true));
-  addLog("info", `必殺技「${U.name}」発動！${U.desc}`, U.name);
+  addLog("info", `必殺技「${sk(U)}」発動！${U.desc}`, U.name);
   S.mapDirty = S.dirty = true;
-  const c = $("cutin"); c.querySelector("b").textContent = U.name; c.querySelector("p").textContent = U.real;
+  const c = $("cutin"); c.querySelector("b").textContent = sk(U); c.querySelector("p").textContent = U.name + "：" + U.real;
   c.hidden = false; c.classList.remove("go"); void c.offsetWidth; c.classList.add("go");
   clearTimeout(useUlt.tm); useUlt.tm = setTimeout(() => (c.hidden = true), 2600);
 }
