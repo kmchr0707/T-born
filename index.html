@@ -410,7 +410,7 @@
         if (!at.includes('global') && !s.st.nodes.some(n => n.id === place && at.includes(n.kind))) place = (s.st.nodes.find(n => at.includes(n.kind)) || {}).id;
       } else { waitSec = Math.ceil(cooling(s, action)); }
     }
-    if (!guided) action = null;
+    if (!guided) { action = null; waitSec = 0; }
     const a = waitSec ? null : data.actions.find(a => a.id === action && s.avail.has(a.id));
     if (waitSec) {
       const w = data.actions.find(x => x.id === action);
