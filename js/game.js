@@ -211,7 +211,7 @@ function renderMission() {
 function newStage(idx, opts) {
   brief = null;
   const real = D.stages[idx], keys = drillKeys(idx);
-  const drill = !opts && !real.tutorial && keys.length > 0 && (CFG.tutorial === "always" || !drilled.has(real.id));
+  const drill = !opts && !real.tutorial && (keys.length > 0 || drillUlts(idx).length > 0) && (CFG.tutorial === "always" || !drilled.has(real.id));
   const st = drill ? { ...real, name: "練習：" + real.place, tutorial: true, drill: true, time: 9999, spawns: [], crackEvery: 0, boss: null } : real;
   S = {
     idx, st, wave:0, midHits:0, aiLive:false, t: 0, info: R.info, work: R.work, budget: R.budgetStart, bAcc: 0,
@@ -246,6 +246,9 @@ function newStage(idx, opts) {
 
 // ステージ前の練習：そのステージで新しく使える守りを、ゲームの中で一回ずつ試す（D.drills）
 const drilled = new Set(store.get("waveDrills", []));
+// そのステージで新しく覚醒できるようになる必殺技（練習で一度押してみる）
+// data.js の rules.drillUlts を false にすると、必殺技の練習をやめて前の形（守りの練習だけ）に戻る
+const drillUlts = idx => R.drillUlts === false ? [] : (D.stages[idx].ults || []).filter(u => D.ultimates[u] && ultSrc(u));
 const drillKeys = idx => {
   const st = D.stages[idx], DR = D.drills || {};
   return [...(st.unlock || []).filter(id => DR[id]), ...Object.keys(DR).filter(k => DR[k].stage === st.id)];
@@ -276,10 +279,10 @@ function flowPage(idx) {
     ${st.boss ? "<li>ボスの最後の形態では、偽の依頼を見破り、社外AIへの流出も止めよう。</li>" : ""}</ul>`;
 }
 function buildDrill(idx, keys) {
-  const st = D.stages[idx], n = keys.length, steps = [];
+  const st = D.stages[idx], ults = drillUlts(idx), n = keys.length + ults.length, steps = [];
   steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
     <p>このステージから、新しい守りが使えるようになる。本番の前に、ゲームの中で一回ずつ試してみよう。</p>
-    <ul>${keys.map(k => `<li>${esc(k === "verify" ? "「別の方法で確かめる」" : nm(ACT[k]))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
+    <ul>${keys.map(k => `<li>${esc(k === "verify" ? "「別の方法で確かめる」" : nm(ACT[k]))}</li>`).join("")}${ults.map(u => `<li>必殺技${esc(nm(D.ultimates[u]))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
     lastRow: `<button class="ok" id="dGo">練習を始める</button><button id="dSkip" ${drilled.has(st.id) ? "" : "hidden"}>練習を飛ばして本番へ</button>` });
   keys.forEach((k, i) => {
     const d = D.drills[k], a = ACT[k], name = drillName(k);
@@ -292,8 +295,19 @@ function buildDrill(idx, keys) {
     }
     steps.push({ wait: "next", text: (d.noBlock ? "" : "止めた！") + d.after });
   });
+  // 新しい必殺技：理解ゲージを満タンにしておき、ボタンを一度押してみる
+  ults.forEach((u, i) => {
+    const U = D.ultimates[u], src = ultSrc(u), from = src === "verify" ? "「別の方法で確かめる」" : nm(ACT[src]);
+    steps.push({ wait: "pages", pages: [`<h4>練習 ${keys.length + i + 1} / ${n}　新しい必殺技</h4><h3>${esc(sk(U))}</h3>
+      <p><small>${esc(U.name)}（現実では：${esc(U.real || "")}）</small></p>
+      <p><b>効果：</b>${esc(U.desc)}</p>
+      <p><b>覚醒のしかた：</b>本番で${esc(from)}を使って敵を${R.skillToAwaken}回止めると、理解ゲージがたまって押せるようになる。</p>
+      <p><small>練習では、最初から押せるようにしておくよ。</small></p>`] });
+    steps.push({ ult: src, wait: "ult:" + src, text: `右下の必殺技ボタン「${sk(U)}」を押してみて。` });
+    steps.push({ wait: "next", text: `発動！${U.desc}本番では、ここぞという場面で使おう。` });
+  });
   steps.push({ wait: "pages", pages: [`<h4>練習のまとめ</h4><h3>このパターンなら、この守り</h3>
-    <ul class="pairs">${keys.map(k => `<li><span>${esc(D.drills[k].sign)}</span><b>${esc(drillName(k))}</b></li>`).join("")}</ul>
+    <ul class="pairs">${keys.map(k => `<li><span>${esc(D.drills[k].sign)}</span><b>${esc(drillName(k))}</b></li>`).join("")}${ults.map(u => `<li><span>必殺技：${esc(D.ultimates[u].desc)}</span><b>${esc(sk(D.ultimates[u]))}</b></li>`).join("")}</ul>
     <p><b>本番で覚えておくこと</b></p>
     <ul class="notes"><li>敵はいくつも重なって来る。予兆から、どのパターンかを見分けよう。</li>
     <li>守りは一度敵を止めると外れる。また来たら置き直そう。</li>
@@ -994,6 +1008,7 @@ function showTut() {
   S.dirty = true;
   if (!t) { box.hidden = true; return; }
   if (t.setup && S.setupAt !== S.tut) { S.setupAt = S.tut; drillSetup(t.setup); }
+  if (t.ult) { S.skill[t.ult] = R.skillToAwaken; S.dirty = true; }
   if (t.wait === "pages") {
     box.hidden = true;
     if (brief) return;
@@ -1409,7 +1424,12 @@ window.addEventListener("pointercancel", ev => { if (drag) dragEnd(ev.clientX, e
 // 長押しで引っぱっている間は、画面のスクロールを止める
 $("actions").addEventListener("touchmove", ev => { if (drag && (drag.on || drag.held)) ev.preventDefault(); }, { passive: false });
 $("actions").addEventListener("contextmenu", ev => { if (drag) ev.preventDefault(); });
-$("ults").addEventListener("click", ev => { const b = ev.target.closest("button[data-u]"); if (b && !S.over && !curTut()) useUlt(b.dataset.u); });
+$("ults").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-u]"), tw = curTut();
+  if (!b || S.over) return;
+  if (!tw) return useUlt(b.dataset.u);
+  if (tw.wait === "ult:" + b.dataset.u) { useUlt(b.dataset.u); S.tut++; showTut(); } // 練習で必殺技を押す場面
+});
 $("reqs").addEventListener("click", ev => { const b = ev.target.closest("button[data-q]"); if (b) answer(+b.dataset.q, b.dataset.v === "1"); });
 $("pause").onclick = pauseMenu;
 document.addEventListener("keydown", ev => {
