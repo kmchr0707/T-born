@@ -566,3 +566,48 @@ button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
   .game.aiming .hud #locationStrip{display:none}
   .menu #tResume{font-size:14px}
 }
+
+
+/* 数値や維持費の表示が変わっても、各欄の開始位置を保つ */
+.game #hud{
+  display:grid;
+  grid-template-columns:44px minmax(0,1fr) auto repeat(2,clamp(144px,14vw,252px)) 368px;
+  gap:4px 12px;
+  font-variant-numeric:tabular-nums;
+}
+.game #hud .stage{display:grid}
+#stageName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game #hud .g{
+  display:grid;
+  grid-template-columns:28px minmax(0,1fr) 38px;
+  gap:5px;
+}
+.game #hud .budget{
+  margin:0;
+  grid-template-columns:28px minmax(0,1fr);
+  column-gap:5px;
+}
+#budget{font-size:14px;line-height:18px;min-height:18px}
+@media(max-width:1200px){
+  .game #hud{
+    grid-template-columns:44px minmax(0,1fr) 110px repeat(2,14vw) 260px;
+    column-gap:8px;
+  }
+  #budget{min-height:36px}
+}
+@media(max-width:900px){
+  .game #hud{
+    grid-template-columns:44px calc(50% - 56px) calc(50% - 118px) 106px;
+    padding:5px 10px;
+  }
+  .game #hud .stage{grid-column:2/4;display:flex;align-items:center;gap:6px}
+  .game #hud .stage b{flex:none;font-size:20px}
+  .game #hud #locationStrip{display:block;margin:0;padding:2px}
+  #gInfo{grid-column:1/3}
+  #gWork{grid-column:3/5}
+  .game #hud .budget{grid-column:1/-1}
+  #budget{min-height:18px}
+}
+@media(max-width:420px){
+  #budget{font-size:13px;min-height:36px}
+}
