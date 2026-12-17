@@ -124,6 +124,23 @@ function entryFor(enemy) {
   if (best.length > 1) best = best.filter(id => id !== last);
   return best[Math.floor(Math.random() * best.length)];
 }
+// Adaption で学習したモデルが書いた文（js/ai_text.js）。ないときは何も出さない
+const AI = window.LL_AI || { hints: [], advice: [] };
+const pickOne = l => l.length ? l[Math.floor(Math.random() * l.length)] : null;
+// 予兆に添える「町の声」：同じ敵・同じステージ・同じ入口の文を優先する
+function aiHint(enemy, at) {
+  const same = AI.hints.filter(h => h.enemy === enemy && h.stage === S.st.id && (!h.places || !h.places.length || h.places.includes(S.st.id)));
+  const h = pickOne(same.filter(h => h.at === at)) || pickOne(same.filter(h => !h.at));
+  return h ? h.text : "";
+}
+// ゲームオーバーのときのアオイ先輩のひとこと：負けた理由と最後に漏らした敵が同じ文を優先する
+function aiAdvice(reason, enemy) {
+  // ほかのステージの場所が出てくる文は使わない
+  const r = AI.advice.filter(a => a.reason === reason && (!a.places || !a.places.length || a.places.includes(S.st.id)));
+  const e = r.filter(a => a.enemy === enemy);
+  const a = pickOne(e.filter(a => a.stage === S.st.id)) || pickOne(e) || pickOne(r);
+  return a ? a.text : "";
+}
 function fillWave() {
   const st = S.st;
   const occupied = S.spawns.length - S.done.size + S.reqs.length + S.enemies.length +
@@ -141,7 +158,7 @@ function fillWave() {
     const time = Math.max(S.t + warnSec() + Math.random() * 2, (prev?.time ?? -10) + spawnGap());
     if (time > st.time - 1) break; // 時間切れまでに着かない敵は出さない
     S.waiting.shift();
-    S.spawns.push({enemy, at, time, hint:attack.hint, help:helpFor(enemy)});
+    S.spawns.push({enemy, at, time, hint:attack.hint, ai:aiHint(enemy, at), help:helpFor(enemy)});
     S.dirty = true;
   }
 }
@@ -794,7 +811,11 @@ function bossHit() {
 function gameOver() {
   S.over = true;
   const why = S.info <= 0 ? "情報が守り切れず、すべて漏れてしまった。" : "守りを固めすぎて、仕事が回らなくなってしまった。安全と便利さのバランスが大事。";
-  modal(`<h3>GAME OVER</h3><p>${esc(why)}　（${clock(S.t)} まで耐えた）</p><div class="town"><b>その後の町</b><br>${esc(S.st.town.big)}</div>
+  const lastLeak = S.log.filter(l => l.type === "leak" && l.key).at(-1);
+  const aiTip = aiAdvice(S.info <= 0 ? "info" : "work", lastLeak && lastLeak.key);
+  modal(`<h3>GAME OVER</h3><p>${esc(why)}　（${clock(S.t)} まで耐えた）</p>
+    ${aiTip ? `<div class="ai-advice" title="Adaption（AutoScientist）で学習したAIが書いた文"><b>アオイ先輩のひとこと<span>AI</span></b><p>${esc(aiTip)}</p></div>` : ""}
+    <div class="town"><b>その後の町</b><br>${esc(S.st.town.big)}</div>
     <div class="row"><button class="ok" id="mR">やり直す</button><button id="mT">タイトルへ</button></div>`);
   $("mR").onclick = () => newStage(S.idx);
   $("mT").onclick = showTitle;
@@ -1093,7 +1114,7 @@ function renderSide() {
     const done = x.state !== "wait";
     const info = done ? `${esc(node(x.s.at).name)}・${esc(D.enemies[x.s.enemy].name)}・<b>${L.label}</b>` : `${esc(node(x.s.at).name)}・のこり ${Math.ceil(left)}秒${reveal ? "・" + esc(D.enemies[x.s.enemy].name) : ""}`;
     return `<li data-k="${x.k}" data-state="${x.state}" style="position:relative;border-left-color:${L.c}${L.bg ? ";background:" + L.bg : ""}${urgent ? ";border-left-width:6px" : ""}${done && x.state !== "ready" ? ";opacity:.85" : ""}">
-      <small style="color:${L.c}"><b style="display:inline-block;min-width:1.6em;text-align:center;background:${L.c};color:#05080b;margin-right:6px">${x.tag}</b>${info}</small>${esc(x.s.hint)}
+      <small style="color:${L.c}"><b style="display:inline-block;min-width:1.6em;text-align:center;background:${L.c};color:#05080b;margin-right:6px">${x.tag}</b>${info}</small>${esc(x.s.hint)}${x.s.ai ? `<span class="ai-voice" title="Adaption（AutoScientist）で学習したAIが書いた文">町の声<b>AI</b>${esc(x.s.ai)}</span>` : ""}
       ${x.state === "wait" ? `<i style="position:absolute;left:0;bottom:0;height:2px;background:var(--leak);width:${Math.max(0, Math.min(100, left / win * 100))}%"></i>` : ""}</li>`;
   }).join("");
   if (hs.length > MAXH) h += `<li class="calm">ほかに ${hs.length - MAXH} 件の予兆</li>`;
