@@ -1002,7 +1002,7 @@ function blockerOf(sp) {
   return null;
 }
 const SHOW = 3; // 対応済み・結果を残す秒数
-function upcoming() {
+function upcoming(keep) { // keep: マップ用。対応済みでも、敵が入口に着くまで道筋を残す
   const reveal = (S.timers.test || 0) > S.t || on("blackbox");
   const win = reveal ? 20 : warnSec();
   S.tags = S.tags || {}; S.tagN = S.tagN || 0;
@@ -1022,7 +1022,7 @@ function upcoming() {
       if (ready(s) && !(b && used.has(b))) {
         if (b) used.add(b);
         if (S.readyAt[k] === undefined) S.readyAt[k] = S.t;
-        if (S.t - S.readyAt[k] > SHOW) return; // 対応済みのまま数秒たったら、時間を待たずに消す
+        if (!keep && S.t - S.readyAt[k] > SHOW) return; // 対応済みのまま数秒たったら、予兆の一覧からは消す（マップの道筋は残す）
         state = "ready";
       } else { delete S.readyAt[k]; state = "wait"; }
     }
@@ -1251,7 +1251,7 @@ function moveClouds(now) {
 function drawFoes() {
   const st = S.st, per = {}, at = {};
   moveClouds(performance.now());
-  const up = upcoming();
+  const up = upcoming(true);
   const appr = drawApproach(up.pending, up.reveal, up.win);
   const badges = up.pending.map(x => {
     const n = node(x.s.at), [nx, ny] = P(n), j = (at[n.id] = (at[n.id] || 0) + 1) - 1;
