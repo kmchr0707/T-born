@@ -611,3 +611,9 @@ button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
 @media(max-width:420px){
   #budget{font-size:13px;min-height:36px}
 }
+
+/* Adaption で学習したAIが書いた文（予兆の「町の声」・ゲームオーバーのひとこと） */
+.ai-voice{display:block;margin-top:4px;font-size:.86em;opacity:.8;line-height:1.5}
+.ai-voice b,.ai-advice b span{display:inline-block;margin:0 6px 0 4px;padding:0 5px;border:1px solid #b18cff;border-radius:4px;color:#b18cff;font:700 10px/1.5 var(--mono);vertical-align:1px}
+.ai-advice{margin:10px 0;padding:10px 12px;border-left:3px solid #b18cff;background:rgba(177,140,255,.08)}
+.ai-advice p{margin:.4em 0 0}
