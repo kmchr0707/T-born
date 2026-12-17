@@ -741,11 +741,43 @@ function bossHit() {
   addLog("info", S.bossHp > 0 ? `${b}の幻が弱まった（残り ${S.bossHp}）。` : `${b}の幻が消えた！町の人が「確かめる」習慣を覚え、もう偽の依頼にはだまされない。`);
 }
 
+async function generateReview(result, sample, pages) {
+  if (location.origin !== "http://127.0.0.1:8788") return;
+  const box = $("mbox");
+  const original = box.querySelector(".town");
+  function display(town, hint) {
+    const html = '<div class="town"><b>' + esc(S.st.place) + '</b><br>' + esc(town) + '</div><p>' + esc(hint) + '</p>';
+    if (pages) {
+      if (brief?.pages !== pages) return;
+      pages[2] = "<h4>その後の町</h4>" + html;
+      if (brief.i === 2 && $("bPage")) $("bPage").innerHTML = pages[2];
+    } else if (original?.isConnected) {
+      original.innerHTML = "<b>その後の町</b><br>" + esc(town) + "<p>" + esc(hint) + "</p>";
+    }
+  }
+  display(sample, "Adaptionで振り返りを作成中…");
+  try {
+    const response = await fetch("/review", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      signal:AbortSignal.timeout(95000),
+      body:JSON.stringify({場所:S.st.place, 結果:result, 漏洩量:S.leaked,
+        業務残量:Math.max(0,Math.round(S.work)), 見本:sample,
+        記録:S.log.filter(l => ["block","enter","leak"].includes(l.type)).slice(-20).map(l => [l.type,l.text,l.term])})
+    });
+    if (!response.ok) return display(sample, "標準の解説を表示しています（Adaption " + response.status + "）");
+    const data = await response.json();
+    display(data.town, "Adaptionからのヒント　" + data.review);
+  } catch {
+    display(sample, "AIに接続できなかったため、標準の解説を表示しています。");
+  }
+}
+
 function gameOver() {
   S.over = true;
   const why = S.info <= 0 ? "情報が守り切れず、すべて漏れてしまった。" : "守りを固めすぎて、仕事が回らなくなってしまった。安全と便利さのバランスが大事。";
   modal(`<h3>GAME OVER</h3><p>${esc(why)}　（${clock(S.t)} まで耐えた）</p><div class="town"><b>その後の町</b><br>${esc(S.st.town.big)}</div>
     <div class="row"><button class="ok" id="mR">やり直す</button><button id="mT">タイトルへ</button></div>`);
+  generateReview(why, S.st.town.big);
   $("mR").onclick = () => newStage(S.idx);
   $("mT").onclick = showTitle;
 }
@@ -856,6 +888,7 @@ function finish() {
     }
   };
   showBrief();
+  generateReview("クリア", st.town[tier], pages);
   $("tut").hidden = true;
 }
 

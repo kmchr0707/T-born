@@ -88,7 +88,8 @@ ShipLabHackathonの作品
 
 ### Adaptionについて
 
-このプロトタイプの振り返り文と「その後の町」の文章は、まだ固定の文章です。今後、Adaptionで学習させたAIが状況に合わせて書く形に置き換える予定です。
+Node.js 22以上で `node start.cjs`（Windowsでは start.cmd）を実行し、AdaptionのAPIキーを入力して http://127.0.0.1:8788/ を開きます。ADAPTION_API_KEY と ADAPTION_MODEL（既定 glm-5.3-flash）も利用できます。キーはファイルに保存しないでください。
+クリア・失敗時に場所、結果、漏洩量、業務残量、後日談の見本、直近最大20件のゲームイベントをAdaptionに送信します。API利用料金がかかる場合があります。「その後の町」にAIの後日談とヒントを表示します。通信失敗時や index.html を直接開いた場合は標準文で遊べます。
 
 ### ステージ前の守りの練習
 
