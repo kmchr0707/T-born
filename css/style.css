@@ -452,21 +452,12 @@ body:has(#guide[open]) #mbox{display:none}
 .wave-foe{display:inline-flex;align-items:center;padding:4px 9px;color:var(--ink);font-size:14px;border:1px solid var(--line);background:#0d1d25;border-radius:6px}
 .wave-break h4{color:var(--lock);font-family:var(--mono)}
 .wave-break .row button{width:100%}
-.road{display:grid;gap:8px;margin:12px 0}
-.road button{position:relative;display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:12px;padding:8px;text-align:left;border:1px solid #286360;background:#0a1c20}
-.road button>b{border:1px solid var(--lock);border-radius:50%;height:40px;display:grid;place-items:center;color:var(--lock);font:700 14px var(--mono)}
-.road button:not(:last-child)::after{content:"";position:absolute;top:100%;left:28px;height:10px;border-left:2px solid #2ef2c088}
-.road button.rival{border-color:#c44c69;background:#291220}
-.road button:disabled{opacity:.6}
-.road button:enabled:hover{border-color:var(--gold)}
-.road small{display:block;color:#9bc0c3}
-.road strong{font-size:13px}
 @media(max-width:620px){
   #mission{padding:5px 8px;font-size:13px}
   #waveIndex,#waveNext{font-size:12px}
-  .road button{gap:5px;font-size:13px}
-  .road strong{font-size:11px}
-  .road strong>span{display:none!important}
+
+
+
 }
 
 #actions button:is(.lesson-target,.suggested):not(:disabled) .pl{color:#362904}
@@ -483,4 +474,140 @@ body:has(#guide[open]) #mbox{display:none}
   #bossStatus>span:first-child{display:none!important}
   #bossStatus{font-size:12px}
   #mission>div{gap:1px 6px}
+}
+
+/* 本番ステージのWAVE切り替え：止めずに上に小さく出す */
+#waveToast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:40;pointer-events:none;
+  background:rgba(10,16,24,.92);border:1px solid var(--lock);border-radius:10px;padding:8px 18px;text-align:center;
+  font-family:var(--mono);opacity:0}
+#waveToast b{display:block;color:var(--lock);letter-spacing:.06em}
+#waveToast small{display:block;opacity:.8;margin-top:2px}
+#waveToast.show{animation:waveToast 2.6s ease forwards}
+@keyframes waveToast{0%{opacity:0;transform:translate(-50%,-8px)}12%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
+
+/* ミナトハラの経路。元のステージ選択ボタンと解放条件をそのまま使用 */
+.menu #tResume{grid-column:1/-1;color:var(--lock);border-color:#248576}
+.menu #tStart small{display:block;font-size:12px;margin-top:4px}
+.menu #tGallery,.menu #tSettings{grid-column:auto}
+#locationStrip{margin-right:auto;padding:3px 6px;background:transparent;color:#bddeed;font-size:11px}
+#locationStrip:hover{background:#0a2531}
+.hud .stage{margin-right:0}
+.journey{display:flex;align-items:center;justify-content:space-between;gap:4px;background:linear-gradient(#285264,#285264) center / 92% 2px no-repeat}
+.journey span{position:relative;display:grid;place-items:center;border:1px solid #406271;background:#09171e;color:#abc6cc;border-radius:50%;width:22px;height:22px;font:700 12px var(--mono)}
+.journey .passed{color:var(--lock);border-color:#17967d}
+.journey [aria-current]{background:var(--gold);border-color:#fff3bd;color:#161100;box-shadow:0 0 10px #ffd23f66}
+.stage-arrival{font-size:15px;font-weight:700;color:var(--gold)}
+#bPage .journey{margin:12px 0 20px}
+#bPage .journey span{width:28px;height:28px}
+#mbox:has(.town-map){max-width:860px}
+.town-map{
+  --lane:32px;--turn:48px;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:var(--turn) var(--lane);padding:26px 16px;margin:14px 0;
+  background:
+    linear-gradient(116deg,transparent 46%,#164569 46%,#0b2e44 53%,transparent 53%),
+    repeating-linear-gradient(30deg,transparent 0 26px,#103340 27px 29px),
+    repeating-linear-gradient(120deg,#071a21 0 38px,#103340 39px 41px);
+  border:1px solid #1a4656;border-radius:8px
+}
+.town-pin{
+  --pin:#84b3c3;position:relative;display:flex;align-items:center;justify-content:center;
+  text-align:center;flex-direction:column;gap:6px;padding:12px 3px;
+  background:#08151e;color:var(--pin);border:1px solid var(--pin);border-radius:8px;
+  font-size:14px;line-height:1.45
+}
+.town-pin svg{width:39px;height:39px;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.town-pin small{display:block;min-height:18px;font:700 12px/1.5 var(--mono);margin-top:3px}
+.town-pin.rival{--pin:#ff7087;background:#27121d}
+.town-pin.complete{--pin:var(--lock)}
+.town-pin:disabled{opacity:1;--pin:#79929d;cursor:default}
+.town-pin[aria-current]{--pin:var(--gold);background:#302711;border-width:2px;box-shadow:0 0 18px #ffd23f47}
+button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
+.town-pin::after{position:absolute;pointer-events:none;font:700 20px/1 var(--mono);color:#99e9eb;display:grid;place-items:center}
+@media(min-width:701px){
+  .town-pin:nth-child(n+5){grid-row:2}
+  .town-pin:nth-child(5){grid-column:4}
+  .town-pin:nth-child(6){grid-column:3}
+  .town-pin:nth-child(7){grid-column:2}
+  .town-pin:nth-child(8){grid-column:1}
+  .town-pin:nth-child(-n+3)::after{content:'→';left:100%;width:var(--lane)}
+  .town-pin:nth-child(4)::after{content:'↓';top:100%;height:var(--turn)}
+  .town-pin:nth-child(n+5):not(:last-child)::after{content:'←';right:100%;width:var(--lane)}
+}
+@media(max-width:1200px){
+  #locationStrip .journey{display:none}
+  #locationStrip{border:1px solid var(--line);color:var(--lock)}
+}
+@media(max-width:700px){
+  .town-map{--lane:24px;--turn:24px;grid-template-columns:1fr 1fr;padding:12px 6px}
+  .town-pin{font-size:12px;gap:2px;padding:6px 0}
+  .town-pin svg{width:26px;height:26px}
+  .town-pin:nth-child(3){grid-area:2/2}
+  .town-pin:nth-child(4){grid-area:2/1}
+  .town-pin:nth-child(7){grid-area:4/2}
+  .town-pin:nth-child(8){grid-area:4/1}
+  .town-pin:nth-child(4n+1)::after{content:'→';left:100%;width:var(--lane)}
+  .town-pin:nth-child(4n+3)::after{content:'←';right:100%;width:var(--lane)}
+  .town-pin:nth-child(even):not(:last-child)::after{content:'↓';top:100%;height:var(--turn)}
+  .game .hud{gap:4px 8px}
+  #locationStrip{font-size:11px;margin-left:auto;margin-right:0}
+  #bPage .journey span{width:23px;height:23px}
+  .hud .stage b{font-size:22px}
+  .hud .stage small{font-size:12px}
+}
+
+#tResume small{display:block;color:var(--ink);font-size:13px;margin-top:4px}
+#locationStrip>span{white-space:pre-line;line-height:1.2;display:block}
+#mbox:has(.town-map)>p{font-size:13px}
+@media(max-width:700px){
+  .hud .stage{flex:1;min-width:100px}
+  #locationStrip{max-width:106px;padding:3px}
+  .game .hud .g{flex-basis:100%}
+  .game.aiming .hud #locationStrip{display:none}
+  .menu #tResume{font-size:14px}
+}
+
+
+/* 数値や維持費の表示が変わっても、各欄の開始位置を保つ */
+.game #hud{
+  display:grid;
+  grid-template-columns:44px minmax(0,1fr) auto repeat(2,clamp(144px,14vw,252px)) 368px;
+  gap:4px 12px;
+  font-variant-numeric:tabular-nums;
+}
+.game #hud .stage{display:grid}
+#stageName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game #hud .g{
+  display:grid;
+  grid-template-columns:28px minmax(0,1fr) 38px;
+  gap:5px;
+}
+.game #hud .budget{
+  margin:0;
+  grid-template-columns:28px minmax(0,1fr);
+  column-gap:5px;
+}
+#budget{font-size:14px;line-height:18px;min-height:18px}
+@media(max-width:1200px){
+  .game #hud{
+    grid-template-columns:44px minmax(0,1fr) 110px repeat(2,14vw) 260px;
+    column-gap:8px;
+  }
+  #budget{min-height:36px}
+}
+@media(max-width:900px){
+  .game #hud{
+    grid-template-columns:44px calc(50% - 56px) calc(50% - 118px) 106px;
+    padding:5px 10px;
+  }
+  .game #hud .stage{grid-column:2/4;display:flex;align-items:center;gap:6px}
+  .game #hud .stage b{flex:none;font-size:20px}
+  .game #hud #locationStrip{display:block;margin:0;padding:2px}
+  #gInfo{grid-column:1/3}
+  #gWork{grid-column:3/5}
+  .game #hud .budget{grid-column:1/-1}
+  #budget{min-height:18px}
+}
+@media(max-width:420px){
+  #budget{font-size:13px;min-height:36px}
 }

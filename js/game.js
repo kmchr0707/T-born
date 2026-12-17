@@ -74,13 +74,21 @@ function buildSchedule(st) {
   return st.tutorial ? st.spawns.map(sp => ({...sp})) : [];
 }
 function enemyLine(keys) {
-  return keys.map(k => '<span class="wave-foe">' + foeHead(k,36) + esc(D.enemies[k].name) + '</span>').join(' → ');
+  return keys.map(k => '<span class="wave-foe">' + foeHead(k,36) + esc(D.enemies[k].name) + '</span>').join(' ');
 }
-const waveName = (st,i) => st.boss ? ["第1形態・侵入","第2形態・偽の電話","第3形態・AI流出"][i] : "WAVE " + (i+1) + " / " + st.waves.length;
+const waveName = (st,i) => st.boss ? ["第1形態・侵入","第2形態・偽の電話","第3形態・AI流出"][i] : "のこり " + clock(Math.max(0, st.time - (S.t || 0)));
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  return list;
+}
+// 本番の進み方：制限時間を守り切ればクリア。
+// 時間をWAVEの数で区切り、区切りごとに新しい敵が加わる（予算＋2）。それまでに出た敵も、時間内は何度でもランダムにやって来る
 function startWave(index) {
   const st = S.st;
   S.wave = index;
-  S.waiting = st.waves[index].slice();
+  // 新しく加わる敵は先に来る（順番はランダム）。そのあとは、出てきた敵の中からランダム
+  S.waiting = shuffle(st.waves[index].slice());
+  S.pool = st.waves.slice(0, index + 1).flat();
   S.sel = null;
   S.mapNote = "";
   S.waveBlocks = 0;
@@ -90,53 +98,79 @@ function startWave(index) {
   S.dirty = S.mapDirty = true;
   fillWave();
 }
+// 予兆の間隔：始めはゆっくり、時間がたつほど短くなる（data.js の rules.spawnGap ＝ [始め, 終わり] 秒、＋0〜2秒のゆらぎ）
+function spawnGap() {
+  const [a, b] = R.spawnGap || [5, 2.5], p = Math.min(1, S.t / S.st.time);
+  return a + (b - a) * p + Math.random() * 2;
+}
+// 敵が来る入口を決める。同じ場所にばかり来ると、守りを1か所に置き直すだけで済んでしまうので、
+// 入口を選べる敵（合鍵・ひび・人質）は、予兆が少ない入口と、直前とは別の入口を優先してランダムに選ぶ
+const CRACKABLE = ["web", "mail"];
+function entryFor(enemy) {
+  const st = S.st, attack = D.attacks[enemy], kind = D.enemies[enemy].kind;
+  const fixed = node(attack.at) ? attack.at : st.nodes.find(n => n.kind === "entrance").id;
+  let cand = [];
+  if (kind === "key") cand = CRACKABLE.filter(id => node(id)); // 合鍵はログインできる入口（サイトとメール）
+  if (kind === "crack" || kind === "ransom") {
+    const cracked = CRACKABLE.filter(id => S.cracks.has(id) && node(id));
+    cand = cracked.length ? cracked : CRACKABLE.filter(id => node(id));
+  }
+  if (cand.length < 2) return cand[0] || fixed;
+  const pending = S.spawns.filter((sp, i) => !S.done.has(i));
+  const load = id => pending.filter(sp => sp.at === id).length;
+  const last = S.spawns.at(-1)?.at;
+  const min = Math.min(...cand.map(load));
+  let best = cand.filter(id => load(id) === min);
+  if (best.length > 1) best = best.filter(id => id !== last);
+  return best[Math.floor(Math.random() * best.length)];
+}
 function fillWave() {
   const st = S.st;
   const occupied = S.spawns.length - S.done.size + S.reqs.length + S.enemies.length +
     Number(S.aiLive && !S.globals.has("airule"));
   const limit = st.cap - occupied;
-  for (let i=0; i<limit && S.waiting.length; i++) {
-    const enemy = S.waiting.shift(), attack = D.attacks[enemy];
-    const at = node(attack.at) ? attack.at : st.nodes.find(n => n.kind === "entrance").id;
+  for (let i=0; i<limit; i++) {
+    if (!S.waiting.length) {
+      const pool = S.pool.slice();
+      if (st.boss && S.wave > 0 && S.bossHp > 0) pool.push("narisuma", "narisuma"); // ボスが残っている間は、偽の電話が来やすい
+      S.waiting.push(pool[Math.floor(Math.random() * pool.length)]);
+    }
+    const enemy = S.waiting[0], attack = D.attacks[enemy];
+    const at = entryFor(enemy);
     const prev = S.spawns.at(-1);
-    const time = Math.max(S.t + warnSec(), (prev?.time ?? -10) + 3);
+    const time = Math.max(S.t + warnSec() + Math.random() * 2, (prev?.time ?? -10) + spawnGap());
+    if (time > st.time - 1) break; // 時間切れまでに着かない敵は出さない
+    S.waiting.shift();
     S.spawns.push({enemy, at, time, hint:attack.hint, help:helpFor(enemy)});
     S.dirty = true;
   }
 }
 function waveProgress() {
   const st = S.st;
-  fillWave();
-  if (S.waiting.length || S.done.size < S.spawns.length || S.enemies.length || S.reqs.length) return;
-  if (st.boss && S.wave > 0 && S.bossHp > D.enemies[st.boss].hp - S.wave) {
-    S.waiting.push("narisuma");
-    fillWave();
+  if (S.t >= st.time) return finish(); // 制限時間を守り切った
+  const phase = Math.min(st.waves.length - 1, Math.floor(S.t / (st.time / st.waves.length)));
+  if (phase > S.wave) {
+    // 止めずに次の区切りへ。説明は練習とステージ前の説明で済ませる
+    if (st.boss) waveToast(waveName(st,phase), phase === 2 ? "偽の依頼を見破り、社外AIへの流出も止めよう。" : "");
+    else waveToast("新しい敵が加わった", "予算＋2");
+    startWave(phase);
     return;
   }
-  if (S.aiLive && !S.globals.has("airule")) return;
-  if (S.wave === st.waves.length-1) {
-    if (st.mid && S.midHits < 3) { S.waiting.push(st.mid); fillWave(); return; }
-    return finish();
-  }
-  const next = S.wave + 1;
-  const lineup = st.waves[next];
-  const more = st.boss && next === 2 ? [st.boss,...lineup] : lineup;
-  const fresh = more.filter(k => !practice[k]?.seen && !seenBefore(S.idx).has(k));
-  modal(`<section class="wave-break"><h4>${waveName(st,S.wave)}　CLEAR</h4>
-    <h3>${waveName(st,next)}</h3>
-    <p>防御成功 ${S.waveBlocks} 回　情報 ${S.info}　業務 ${Math.round(S.work)}</p>
-    <p class="wave-line">${enemyLine(more)}</p>
-    ${fresh.length ? '<p class="term">初登場　'+ [...new Set(fresh)].map(k=>esc(D.enemies[k].name)).join('・')+'</p>' : ''}
-    <p>${st.boss && next===2 ? "偽の依頼を見破り、社外AIへの流出も止めよう。" : "予兆を見て、必要な守りを選ぼう。"}<br>準備中は時間が止まります。開始時に予算＋2（上限あり）。</p>
-    <div class="row"><button id="waveGo" class="ok">次のWAVEへ</button></div></section>`);
-  $("waveGo").onclick = () => { closeModal(); startWave(next); };
+  fillWave();
+}
+function waveToast(title, sub) {
+  let el = $("waveToast");
+  if (!el) { el = document.createElement("div"); el.id = "waveToast"; el.setAttribute("aria-live","polite"); document.body.append(el); }
+  el.innerHTML = `<b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}`;
+  el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
 }
 function renderMission() {
   const st = S.st, el = $("mission");
   el.hidden = !!st.tutorial;
   if (el.hidden) return;
   const pending = S.spawns.filter((sp,i) => !S.done.has(i));
-  const queue = [...pending.map(sp=>sp.enemy), ...S.waiting, ...(st.waves[S.wave+1] || [])].slice(0,3);
+  // 本番はランダムなので、まだ予兆が出ていない敵は見せない（右の予兆欄と同じものだけ出す）
+  const queue = upcoming().pending.map(x => x.s.enemy).slice(0,3);
   const boss = st.mid || st.boss;
   const hp = st.mid ? 3-S.midHits : S.bossHp;
   const target = st.mid ? "ヒトジチ　あと" + hp + "回" :
@@ -144,7 +178,7 @@ function renderMission() {
   el.classList.toggle("boss-wave",!!boss);
   $("missionGoal").textContent = "★ " + target;
   $("waveIndex").textContent = waveName(st,S.wave);
-  $("waveNext").textContent = "出現順　" + (queue.map(k=>D.enemies[k].name).join(" → ") || "残る攻撃を防ごう");
+  $("waveNext").textContent = (queue.length ? "予兆あり　" + queue.map(k=>D.enemies[k].name).join("・") : "予兆なし　次の予兆を待とう");
   const badge = $("bossStatus");
   badge.hidden = !boss;
   if (boss) {
@@ -202,20 +236,33 @@ const drillKeys = idx => {
 // 技名（大きく出す）と、何をするかの言葉（小さく出す）
 const sk = a => a.skill || a.name;
 const nm = a => a.skill ? `「${a.skill}」（${a.name}）` : `「${a.name}」`;
-const drillName = k => k === "verify" ? "別の方法で確かめる" : ACT[k].name;
+const drillName = k => k === "verify" ? "別の方法で確かめる" : sk(ACT[k]);
 function drillPage(k, i, n) {
   const d = D.drills[k], foe = d.enemy || d.boss, e = D.enemies[foe], a = ACT[k];
   const how = k === "verify" ? "電話のカードで「別の方法で確かめる」を押す" : a.target[0] === "global" ? `${nm(a)}のボタンを押す（場所は選ばない）` : `${nm(a)}を選んで、マップの「${node(d.place).name}」をタップして置く`;
   return `<h4>練習 ${i} / ${n}</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(foe, 110)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>
     <p><b>このパターン：</b>${esc(d.sign)}</p>
-    <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span><br>${esc(k === "verify" ? "いつもの連絡先にかけ直して、本物かどうか確かめる。" : a.desc)}</p>
+    <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span>${k === "verify" ? "" : `<small>（${esc(a.name)}）</small>`}<br>${esc(k === "verify" ? "いつもの連絡先にかけ直して、本物かどうか確かめる。" : a.desc)}</p>
     <p><small>${esc(how)}</small></p>`;
+}
+// 本番の流れ（以前はWAVEの合間に止めて説明していた内容）。練習の最後に見せる
+function flowPage(idx) {
+  const st = D.stages[idx], all = [...new Set(st.waves.flat().concat(st.boss ? [st.boss] : []))];
+  const fresh = all.filter(k => !seenBefore(idx).has(k));
+  return `<h4>本番の流れ</h4><h3>${esc(st.name)}</h3>
+    <p class="wave-line">${enemyLine(all)}</p>
+    ${fresh.length ? '<p class="term">初登場　' + fresh.map(k => esc(D.enemies[k].name)).join('・') + '</p>' : ''}
+    <ul class="notes"><li>制限時間 ${clock(st.time)} のあいだ、情報と業務を残して守り切ればクリア。</li>
+    <li>本番では途中で止まらない。同じ敵も何度でもやって来て、どの敵がいつ来るかは毎回ランダム。時間がたつほど間隔が短くなる。</li>
+    <li>予兆が出たら、パターンを見分けて必要な守りを選ぼう。</li>
+    <li>時間がたつと新しい敵が加わり、そのたびに予算が＋2（上限あり）。</li>
+    ${st.boss ? "<li>ボスの最後の形態では、偽の依頼を見破り、社外AIへの流出も止めよう。</li>" : ""}</ul>`;
 }
 function buildDrill(idx, keys) {
   const st = D.stages[idx], n = keys.length, steps = [];
   steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
     <p>このステージから、新しい守りが使えるようになる。本番の前に、ゲームの中で一回ずつ試してみよう。</p>
-    <ul>${keys.map(k => `<li>${esc(drillName(k))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
+    <ul>${keys.map(k => `<li>${esc(k === "verify" ? "「別の方法で確かめる」" : nm(ACT[k]))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
     lastRow: `<button class="ok" id="dGo">練習を始める</button><button id="dSkip" ${drilled.has(st.id) ? "" : "hidden"}>練習を飛ばして本番へ</button>` });
   keys.forEach((k, i) => {
     const d = D.drills[k], a = ACT[k], name = drillName(k);
@@ -223,7 +270,7 @@ function buildDrill(idx, keys) {
     if (k === "verify") steps.push({ setup: k, wait: "block", text: "時間を動かすよ。電話がかかってきたら、右に出るカードで「別の方法で確かめる」を押してみて。" });
     else {
       const where = d.place ? `マップの「${st.nodes.find(x => x.id === d.place).name}」をタップしてみて。` : "押してみて。";
-      steps.push({ setup: k, wait: "place:" + k, only: [k], at: d.place, text: `右の予兆を見て。${d.sign.replace(/は$/, "")}、「${name}」の出番だ。「${name}」を${d.place ? "選んで、" + where : where}` });
+      steps.push({ setup: k, wait: "place:" + k, only: [k], at: d.place, text: `右の予兆を見て。${d.sign.replace(/は$/, "")}、${k === "verify" ? `「${name}」` : nm(a)}の出番だ。「${name}」を${d.place ? "選んで、" + where : where}` });
       if (!d.noBlock) steps.push({ wait: "block", text: "時間を動かすよ。敵がどうなるか見ていて。" });
     }
     steps.push({ wait: "next", text: (d.noBlock ? "" : "止めた！") + d.after });
@@ -233,7 +280,7 @@ function buildDrill(idx, keys) {
     <p><b>本番で覚えておくこと</b></p>
     <ul class="notes"><li>敵はいくつも重なって来る。予兆から、どのパターンかを見分けよう。</li>
     <li>守りは一度敵を止めると外れる。また来たら置き直そう。</li>
-    <li>置いている守りには、10秒ごとに維持費がかかる。敵が過ぎたら外して、予算を残そう。</li></ul>`],
+    <li>置いている守りには、10秒ごとに維持費がかかる。敵が過ぎたら外して、予算を残そう。</li></ul>`, flowPage(idx)],
     lastRow: `<button class="ok" id="dGo">本番を始める</button>`, end: true });
   return steps;
 }
@@ -378,8 +425,8 @@ function stageBriefing(idx) {
   const st = D.stages[idx];
   const lvN = st.level || 1, lvMax = (R.levels || []).length || 5;
   const pages = [
-    `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}</p><p class="term">目標　${esc(st.goal)}　全${st.waves.length} WAVE</p>
-    <p>情報と業務を残して全WAVEを突破しよう。予兆と侵入は同時に最大${st.cap}件。</p>
+    `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}</p><p class="term">目標　${esc(st.goal)}　制限時間 ${clock(st.time)}</p>
+    <p>制限時間 ${clock(st.time)} のあいだ、情報と業務を残して守り切ればクリア。予兆と侵入は同時に最大${st.cap}件。<br>本番は途中で止まらない。同じ敵も何度でもやって来て、順番と予兆のタイミングは毎回ランダム。</p>
     <div class="wave-line">${enemyLine([...new Set(st.waves.flat().concat(st.boss || []))])}</div>
     <p>★ クリア　★ 情報70以上　★ 流出ゼロ</p>
      <p>危険度 <b class="term">${"★".repeat(lvN)}${"☆".repeat(Math.max(0, lvMax - lvN))}</b><br><small>${esc(levelOf(st).note || "")}</small></p>`
@@ -394,7 +441,7 @@ function stageBriefing(idx) {
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
   const nu = (st.ults || []).filter(u => D.ultimates[u]);
   if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>`;
-  brief = { pages, i: 0, goLabel:"WAVE 1 を始める" };
+  brief = { pages, i: 0, goLabel:"防衛を始める" };
   showBrief();
 }
 
@@ -463,7 +510,10 @@ function addLog(type, text, term, en, extra) { S.log.push({ type, text, term, en
 
 function addCracks() {
   if (on("zeroday") || on("blackbox")) return;
-  S.st.nodes.filter(n => n.id === "web").forEach(n => { if (!((S.timers.patch[n.id] || 0) > S.t)) S.cracks.add(n.id); });
+  // ひびは、ひびが入りうる入口（サイトとメール）のうち、パッチで守られていない所のどれか1つにできる。本番では場所がランダム
+  const open = S.st.nodes.filter(n => CRACKABLE.includes(n.id) && !((S.timers.patch[n.id] || 0) > S.t) && !S.cracks.has(n.id));
+  const pick = S.st.tutorial ? open.filter(n => n.id === "web") : open.length ? [open[Math.floor(Math.random() * open.length)]] : [];
+  pick.forEach(n => S.cracks.add(n.id));
   if (S.cracks.size) teach("crack", "patch", "ひびに効く守り");
   S.mapDirty = true;
 }
@@ -505,7 +555,7 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   if (ULT_OF[a] && S.ults.has(ULT_OF[a])) {
     S.skill[a] = (S.skill[a] || 0) + 1;
     if (S.skill[a] === R.skillToAwaken) { tip("awaken"); ultBanner(ULT_OF[a]); }
-    if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? ACT[a].name : "確かめる"}」が必殺技「${sk(D.ultimates[ULT_OF[a]])}」に覚醒した。`);
+    if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? sk(ACT[a]) : "確かめる"}」が必殺技「${sk(D.ultimates[ULT_OF[a]])}」に覚醒した。`);
   }
   consume(how);
   const tw = curTut();
@@ -786,7 +836,7 @@ function gameOver() {
 function howName(how) {
   if (ACT[how]) return nm(ACT[how]);
   if (D.ultimates[how]) return `必殺技${nm(D.ultimates[how])}`;
-  return { verify: "「別の方法で確かめる」", deepfake: "必殺技「ディープフェイク検知」" }[how] || "守り";
+  return { verify: "「別の方法で確かめる」", deepfake: "必殺技「ディープフェイク・スキャナー」（ディープフェイク検知）" }[how] || "守り";
 }
 // その敵に効く守り（今のステージで使えるもの）
 function fixFor(key) {
@@ -859,10 +909,10 @@ function finish() {
   const isBest = !prev || sc.total > prev.score;
   if (isBest) { best[st.id] = { score: sc.total, rank: sc.rank.id }; store.set("best", best); }
   const pages = [
-    `<h3>${esc(st.name)} CLEAR</h3><p>${st.tutorial ? "パン屋を守り切った！" : "★".repeat(earned)+"☆".repeat(3-earned)+"　全"+st.waves.length+" WAVE 突破"}</p>
+    `<h3>${esc(st.name)} CLEAR</h3><p>${st.tutorial ? "パン屋を守り切った！" : "★".repeat(earned)+"☆".repeat(3-earned)+"　"+clock(st.time)+" 守り切った"}</p>
      ${!st.tutorial ? '<p class="term">クリア ✓　情報70以上 '+(S.info>=70?'✓':'―')+'　流出ゼロ '+(S.leaked?'―':'✓')+'</p>' : ''}
-     ${st.mid ? '<p>ヒトジチ撃破！　必殺技「バックアップ復旧」を解放。</p>' : ''}
-     ${st.boss ? '<div class="town"><b>ミラージュ撃破　全7ステージクリア！</b><p>町の明かりが戻った。声を確かめ、情報を守る習慣が、ミナトハラに根づいた。</p></div>' : ''}
+     ${st.mid ? '<p>' + (S.midHits >= 3 ? 'ヒトジチ撃破！' : 'ヒトジチから守り切った！') + '　必殺技「バックアップ・リザレクション」（バックアップ復旧）を解放。</p>' : ''}
+     ${st.boss ? '<div class="town"><b>' + (S.bossHp === 0 ? 'ミラージュ撃破' : 'ミラージュから町を守り切った') + '　全7ステージクリア！</b><p>町の明かりが戻った。声を確かめ、情報を守る習慣が、ミナトハラに根づいた。</p></div>' : ''}
      <div class="rankbox rank-${sc.rank.id}"><b class="rank">${sc.rank.id}</b><div><span class="rname">${esc(sc.rank.name)}</span>
        <span class="rscore">SCORE <b data-score="${sc.total}">${sc.total.toLocaleString()}</b> / 10,000</span>
        ${isBest && prev ? `<span class="rbest">自己ベスト更新！（前回 ${prev.score.toLocaleString()}・${prev.rank}）</span>` : prev ? `<span class="rprev">自己ベスト ${prev.score.toLocaleString()}・${prev.rank}</span>` : ""}</div></div>
@@ -941,9 +991,9 @@ function useUlt(src) {
   if (u === "soc") { S.enemies.filter(en => !en.ransom).forEach(en => atNode(where(en), () => blocked(en.key, "soc", "soc", false, en.uid))); S.enemies = S.enemies.filter(en => en.ransom); }
   if (u === "restore") { S.enemies.filter(en => en.ransom).forEach(en => blocked(en.key, "backup", "restore")); S.enemies = S.enemies.filter(en => !en.ransom); S.frozen.clear(); }
   if (u === "deepfake") S.reqs.slice().forEach(q => answer(q.id, true));
-  addLog("info", `必殺技「${U.name}」発動！${U.desc}`, U.name);
+  addLog("info", `必殺技「${sk(U)}」発動！${U.desc}`, U.name);
   S.mapDirty = S.dirty = true;
-  const c = $("cutin"); c.querySelector("b").textContent = U.name; c.querySelector("p").textContent = U.real;
+  const c = $("cutin"); c.querySelector("b").textContent = sk(U); c.querySelector("p").textContent = U.name + "：" + U.real;
   c.hidden = false; c.classList.remove("go"); void c.offsetWidth; c.classList.add("go");
   clearTimeout(useUlt.tm); useUlt.tm = setTimeout(() => (c.hidden = true), 2600);
 }
@@ -1017,7 +1067,7 @@ function blockerOf(sp) {
   return null;
 }
 const SHOW = 3; // 対応済み・結果を残す秒数
-function upcoming() {
+function upcoming(keep) { // keep: マップ用。対応済みでも、敵が入口に着くまで道筋を残す
   const reveal = (S.timers.test || 0) > S.t || on("blackbox");
   const win = reveal ? 20 : warnSec();
   S.tags = S.tags || {}; S.tagN = S.tagN || 0;
@@ -1037,7 +1087,7 @@ function upcoming() {
       if (ready(s) && !(b && used.has(b))) {
         if (b) used.add(b);
         if (S.readyAt[k] === undefined) S.readyAt[k] = S.t;
-        if (S.t - S.readyAt[k] > SHOW) return; // 対応済みのまま数秒たったら、時間を待たずに消す
+        if (!keep && S.t - S.readyAt[k] > SHOW) return; // 対応済みのまま数秒たったら、予兆の一覧からは消す（マップの道筋は残す）
         state = "ready";
       } else { delete S.readyAt[k]; state = "wait"; }
     }
@@ -1120,7 +1170,7 @@ function renderSide() {
 function renderLive() {
   const g = (id, v) => { const el = $(id); el.querySelector("i").style.width = Math.max(0, v) + "%"; el.querySelector("em").textContent = Math.max(0, Math.round(v)); };
   g("gInfo", S.info); g("gWork", S.work);
-  $("time").textContent = S.st.drill ? "練習中" : S.st.tutorial ? clock(Math.max(0, S.st.time - S.t)) : "STAGE " + S.idx + "/7";
+  $("time").textContent = S.st.drill ? "練習中" : clock(Math.max(0, S.st.time - S.t)); // 本番も残り時間を出す
   $("bfill").style.width = (S.budget >= R.budgetMax ? 100 : S.bAcc / regenSec() * 100) + "%";
   drawFoes();
 }
@@ -1266,7 +1316,7 @@ function moveClouds(now) {
 function drawFoes() {
   const st = S.st, per = {}, at = {};
   moveClouds(performance.now());
-  const up = upcoming();
+  const up = upcoming(true);
   const appr = drawApproach(up.pending, up.reveal, up.win);
   const badges = up.pending.map(x => {
     const n = node(x.s.at), [nx, ny] = P(n), j = (at[n.id] = (at[n.id] || 0) + 1) - 1;
