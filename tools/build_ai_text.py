@@ -79,7 +79,7 @@ def main():
             enemy = ENEMY.get(re.search(r"敵：(\S+?)（", pr).group(1))
             st = stage_of(pr)
             at = node_id(st, re.search(r"狙う場所：(.+)", pr).group(1).strip())
-            text = clip(t, 2, 80)
+            text = clip(t, 2, 100)
             if not text or len(text) < 12 or any(b in text for b in BAD) or any(n in text for n in NAMES):
                 dropped["hint"] += 1; continue
             hints.append({"enemy": enemy, "stage": st, "at": at, "places": places(text), "text": text})

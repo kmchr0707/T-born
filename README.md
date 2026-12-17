@@ -143,4 +143,7 @@ ShipLabHackathonの作品
 ```
 python3 tools/build_ai_text.py leaklock_generated_run2.json 49a135d9-2d45-4142-a021-e746ca2ddd78 0.7753
 ```
-`js/ai_text.js` だけが書き換わります。ゲーム側の変更はいりません。今入っている文は1回目の学習（run `5ec7e683`、勝率44%）のものです。
+`js/ai_text.js` だけが書き換わります。ゲーム側の変更はいりません。今入っている文は2回目の学習（run `49a135d9`、勝率77.5%）のものです。
+
+### 注意：Colab で LoRA を読み込むとき
+Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.language_model.layers…`）と、Colab で読み込んだモデルの名前が合わず、エラーを出さずに読み込みが飛ばされることがありました（学習後の文が、実は学習前と同じになる）。ノートブックの確認セル（`colab_check_adapter.py`）で、`layers.N.…lora_A/B` の部分で突き合わせて入れ直しています。
