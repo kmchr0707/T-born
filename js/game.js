@@ -103,6 +103,27 @@ function spawnGap() {
   const [a, b] = R.spawnGap || [5, 2.5], p = Math.min(1, S.t / S.st.time);
   return a + (b - a) * p + Math.random() * 2;
 }
+// 敵が来る入口を決める。同じ場所にばかり来ると、守りを1か所に置き直すだけで済んでしまうので、
+// 入口を選べる敵（合鍵・ひび・人質）は、予兆が少ない入口と、直前とは別の入口を優先してランダムに選ぶ
+const CRACKABLE = ["web", "mail"];
+function entryFor(enemy) {
+  const st = S.st, attack = D.attacks[enemy], kind = D.enemies[enemy].kind;
+  const fixed = node(attack.at) ? attack.at : st.nodes.find(n => n.kind === "entrance").id;
+  let cand = [];
+  if (kind === "key") cand = CRACKABLE.filter(id => node(id)); // 合鍵はログインできる入口（サイトとメール）
+  if (kind === "crack" || kind === "ransom") {
+    const cracked = CRACKABLE.filter(id => S.cracks.has(id) && node(id));
+    cand = cracked.length ? cracked : CRACKABLE.filter(id => node(id));
+  }
+  if (cand.length < 2) return cand[0] || fixed;
+  const pending = S.spawns.filter((sp, i) => !S.done.has(i));
+  const load = id => pending.filter(sp => sp.at === id).length;
+  const last = S.spawns.at(-1)?.at;
+  const min = Math.min(...cand.map(load));
+  let best = cand.filter(id => load(id) === min);
+  if (best.length > 1) best = best.filter(id => id !== last);
+  return best[Math.floor(Math.random() * best.length)];
+}
 function fillWave() {
   const st = S.st;
   const occupied = S.spawns.length - S.done.size + S.reqs.length + S.enemies.length +
@@ -115,7 +136,7 @@ function fillWave() {
       S.waiting.push(pool[Math.floor(Math.random() * pool.length)]);
     }
     const enemy = S.waiting[0], attack = D.attacks[enemy];
-    const at = node(attack.at) ? attack.at : st.nodes.find(n => n.kind === "entrance").id;
+    const at = entryFor(enemy);
     const prev = S.spawns.at(-1);
     const time = Math.max(S.t + warnSec() + Math.random() * 2, (prev?.time ?? -10) + spawnGap());
     if (time > st.time - 1) break; // 時間切れまでに着かない敵は出さない
@@ -148,8 +169,8 @@ function renderMission() {
   el.hidden = !!st.tutorial;
   if (el.hidden) return;
   const pending = S.spawns.filter((sp,i) => !S.done.has(i));
-  // 本番はランダムなので、まだ予兆が出ていない敵の順番は見せない
-  const queue = pending.map(sp=>sp.enemy).slice(0,3);
+  // 本番はランダムなので、まだ予兆が出ていない敵は見せない（右の予兆欄と同じものだけ出す）
+  const queue = upcoming().pending.map(x => x.s.enemy).slice(0,3);
   const boss = st.mid || st.boss;
   const hp = st.mid ? 3-S.midHits : S.bossHp;
   const target = st.mid ? "ヒトジチ　あと" + hp + "回" :
@@ -157,7 +178,7 @@ function renderMission() {
   el.classList.toggle("boss-wave",!!boss);
   $("missionGoal").textContent = "★ " + target;
   $("waveIndex").textContent = waveName(st,S.wave);
-  $("waveNext").textContent = "予兆あり　" + (queue.map(k=>D.enemies[k].name).join("・") || "次の予兆を待とう");
+  $("waveNext").textContent = (queue.length ? "予兆あり　" + queue.map(k=>D.enemies[k].name).join("・") : "予兆なし　次の予兆を待とう");
   const badge = $("bossStatus");
   badge.hidden = !boss;
   if (boss) {
@@ -489,7 +510,10 @@ function addLog(type, text, term, en, extra) { S.log.push({ type, text, term, en
 
 function addCracks() {
   if (on("zeroday") || on("blackbox")) return;
-  S.st.nodes.filter(n => n.id === "web").forEach(n => { if (!((S.timers.patch[n.id] || 0) > S.t)) S.cracks.add(n.id); });
+  // ひびは、ひびが入りうる入口（サイトとメール）のうち、パッチで守られていない所のどれか1つにできる。本番では場所がランダム
+  const open = S.st.nodes.filter(n => CRACKABLE.includes(n.id) && !((S.timers.patch[n.id] || 0) > S.t) && !S.cracks.has(n.id));
+  const pick = S.st.tutorial ? open.filter(n => n.id === "web") : open.length ? [open[Math.floor(Math.random() * open.length)]] : [];
+  pick.forEach(n => S.cracks.add(n.id));
   if (S.cracks.size) teach("crack", "patch", "ひびに効く守り");
   S.mapDirty = true;
 }
