@@ -22,6 +22,7 @@ window.LL_DATA = {
     singleUse: ["door", "mfa", "watch", "patrol", "encrypt", "backup", "carry"],
     skillToAwaken: 2,   // 必殺技に覚醒するまでに必要な「止めた回数」
     warnSec: 8,         // 敵が来る何秒前に予兆を出すか
+    spawnGap: [5, 2.5], // 本番で予兆と予兆の間隔（秒）。始め→終わりに向けて短くなる（＋0〜2秒のゆらぎ）
     edgeSec: 6,         // 敵が隣の場所へ進むのにかかる秒数
     replySec: 7,        // なりすましの依頼に答えるまでの制限時間（秒）
     // ステージの危険度（ステージの level で選ぶ）。設定の「むずかしさ」と掛け合わせて使う
@@ -262,6 +263,7 @@ window.LL_DATA = {
     },
     {
       id: "shop",
+      time: 75, // 制限時間（秒）。この時間を守り切ればクリア
       level: 1,
       name: "ステージ1：町のネットショップ",
       place: "町のネットショップ",
@@ -279,7 +281,7 @@ window.LL_DATA = {
       path: ["desk", "shared", "vault"],
       town: {safe: "会員情報は守られた。町の人は今日も安心して特産品を注文している。", small: "一部の会員に、本物そっくりの「ショップからのお知らせ」が届くようになった。偽のサイトでカード番号を入れてしまった人もいる。", big: "会員情報が丸ごと漏れた。盗まれたパスワードで勝手に買い物をされ、町中に詐欺メールが届いている。"},
       goal: "会員情報を守ろう",
-      cap: 1,
+      cap: 3,
       warn: 15,
       waves: [
         ["kaginusumi"],
@@ -291,6 +293,7 @@ window.LL_DATA = {
     },
     {
       id: "school",
+      time: 80, // 制限時間（秒）。この時間を守り切ればクリア
       level: 2,
       name: "ステージ2：ミナトハラ小学校",
       place: "ミナトハラ小学校",
@@ -309,7 +312,7 @@ window.LL_DATA = {
       path: ["desk", "shared", "vault"],
       town: {safe: "子どもたちの名前も写真も守られた。保護者も安心して学校に通わせている。", small: "運動会の写真の一部がネットに出回った。一度出回った写真は、もう消すことができない。", big: "児童名簿と写真が出回り、子どもの名前と顔と住所が結びついてしまった。保護者たちは不安で眠れない。"},
       goal: "児童名簿を守ろう",
-      cap: 1,
+      cap: 3,
       warn: 12,
       waves: [
         ["kaginusumi"],
@@ -321,6 +324,7 @@ window.LL_DATA = {
     },
     {
       id: "delivery",
+      time: 90, // 制限時間（秒）。この時間を守り切ればクリア
       level: 3,
       name: "ステージ3：配送センター",
       place: "配送センター",
@@ -339,7 +343,7 @@ window.LL_DATA = {
       path: ["desk", "shared", "vault"],
       town: {safe: "荷物は今日も時間どおりに届いた。お店の棚にも商品が並んでいる。", small: "配送が半日止まり、病院に届くはずだった薬が遅れた。", big: "配送システムが止まり、町中の荷物が届かなくなった。お店の棚は空になり、薬も食べ物も足りない。"},
       goal: "お届け先リストを守ろう",
-      cap: 2,
+      cap: 4,
       warn: 10,
       waves: [
         ["kaginusumi"],
@@ -351,6 +355,7 @@ window.LL_DATA = {
     },
     {
       id: "hostage",
+      time: 100, // 制限時間（秒）。この時間を守り切ればクリア
       level: 3,
       name: "ステージ4：配送センター・中ボス",
       place: "配送センター・中ボス",
@@ -370,7 +375,7 @@ window.LL_DATA = {
       town: {safe: "荷物は今日も時間どおりに届いた。お店の棚にも商品が並んでいる。", small: "配送が半日止まり、病院に届くはずだった薬が遅れた。", big: "配送システムが止まり、町中の荷物が届かなくなった。お店の棚は空になり、薬も食べ物も足りない。"},
       mid: "hitojichi",
       goal: "ヒトジチを3回防ごう",
-      cap: 2,
+      cap: 4,
       warn: 10,
       waves: [
         ["kaginusumi", "turibari"],
@@ -382,6 +387,7 @@ window.LL_DATA = {
     },
     {
       id: "hospital",
+      time: 100, // 制限時間（秒）。この時間を守り切ればクリア
       level: 4, crackEvery: 20,
       name: "ステージ5：町の病院",
       place: "町の病院",
@@ -400,7 +406,7 @@ window.LL_DATA = {
       path: ["desk", "shared", "vault"],
       town: {safe: "カルテは守られた。町の人は安心して病院に通っている。", small: "何人かの病気のことが他人に知られてしまった。知られたくないことほど、取り返しがつかない。", big: "カルテが大量に漏れ、病気や薬の記録が出回った。診察の予約も混乱し、病院に行けない人が出ている。"},
       goal: "患者のカルテを守ろう",
-      cap: 2,
+      cap: 4,
       warn: 8,
       waves: [
         ["kaginusumi", "turibari"],
@@ -412,6 +418,7 @@ window.LL_DATA = {
     },
     {
       id: "civic",
+      time: 110, // 制限時間（秒）。この時間を守り切ればクリア
       level: 5,
       name: "ステージ6：町役場",
       place: "町役場",
@@ -430,7 +437,7 @@ window.LL_DATA = {
       path: ["desk", "shared", "vault"],
       town: {safe: "職員は全員、町長の声に惑わされず住民情報を守った。", small: "町役場は誤送信に気づき、確認手順を見直した。", big: "なりすましによる被害が広がり、町役場に問い合わせが相次いだ。"},
       goal: "偽の依頼を見破ろう",
-      cap: 3,
+      cap: 4,
       warn: 8,
       waves: [
         ["turibari", "kaginusumi"],
@@ -442,6 +449,7 @@ window.LL_DATA = {
     },
     {
       id: "finale",
+      time: 120, // 制限時間（秒）。この時間を守り切ればクリア
       level: 5,
       name: "ステージ7：最終決戦・町役場",
       place: "最終決戦・町役場",
