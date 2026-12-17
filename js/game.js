@@ -76,16 +76,19 @@ function buildSchedule(st) {
 function enemyLine(keys) {
   return keys.map(k => '<span class="wave-foe">' + foeHead(k,36) + esc(D.enemies[k].name) + '</span>').join(' ');
 }
-const waveName = (st,i) => st.boss ? ["第1形態・侵入","第2形態・偽の電話","第3形態・AI流出"][i] : "WAVE " + (i+1) + " / " + st.waves.length;
+const waveName = (st,i) => st.boss ? ["第1形態・侵入","第2形態・偽の電話","第3形態・AI流出"][i] : "のこり " + clock(Math.max(0, st.time - (S.t || 0)));
 function shuffle(list) {
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
   return list;
 }
+// 本番の進み方：制限時間を守り切ればクリア。
+// 時間をWAVEの数で区切り、区切りごとに新しい敵が加わる（予算＋2）。それまでに出た敵も、時間内は何度でもランダムにやって来る
 function startWave(index) {
   const st = S.st;
   S.wave = index;
-  // 本番では、同じWAVEの敵がどの順で来るかは毎回ランダム
+  // 新しく加わる敵は先に来る（順番はランダム）。そのあとは、出てきた敵の中からランダム
   S.waiting = shuffle(st.waves[index].slice());
+  S.pool = st.waves.slice(0, index + 1).flat();
   S.sel = null;
   S.mapNote = "";
   S.waveBlocks = 0;
@@ -95,40 +98,44 @@ function startWave(index) {
   S.dirty = S.mapDirty = true;
   fillWave();
 }
+// 予兆の間隔：始めはゆっくり、時間がたつほど短くなる（data.js の rules.spawnGap ＝ [始め, 終わり] 秒、＋0〜2秒のゆらぎ）
+function spawnGap() {
+  const [a, b] = R.spawnGap || [5, 2.5], p = Math.min(1, S.t / S.st.time);
+  return a + (b - a) * p + Math.random() * 2;
+}
 function fillWave() {
   const st = S.st;
   const occupied = S.spawns.length - S.done.size + S.reqs.length + S.enemies.length +
     Number(S.aiLive && !S.globals.has("airule"));
   const limit = st.cap - occupied;
-  for (let i=0; i<limit && S.waiting.length; i++) {
-    const enemy = S.waiting.shift(), attack = D.attacks[enemy];
+  for (let i=0; i<limit; i++) {
+    if (!S.waiting.length) {
+      const pool = S.pool.slice();
+      if (st.boss && S.wave > 0 && S.bossHp > 0) pool.push("narisuma", "narisuma"); // ボスが残っている間は、偽の電話が来やすい
+      S.waiting.push(pool[Math.floor(Math.random() * pool.length)]);
+    }
+    const enemy = S.waiting[0], attack = D.attacks[enemy];
     const at = node(attack.at) ? attack.at : st.nodes.find(n => n.kind === "entrance").id;
     const prev = S.spawns.at(-1);
-    // 予兆の間隔もランダム（3〜7秒）
-    const time = Math.max(S.t + warnSec() + Math.random() * 2, (prev?.time ?? -10) + 3 + Math.random() * 4);
+    const time = Math.max(S.t + warnSec() + Math.random() * 2, (prev?.time ?? -10) + spawnGap());
+    if (time > st.time - 1) break; // 時間切れまでに着かない敵は出さない
+    S.waiting.shift();
     S.spawns.push({enemy, at, time, hint:attack.hint, help:helpFor(enemy)});
     S.dirty = true;
   }
 }
 function waveProgress() {
   const st = S.st;
-  fillWave();
-  if (S.waiting.length || S.done.size < S.spawns.length || S.enemies.length || S.reqs.length) return;
-  if (st.boss && S.wave > 0 && S.bossHp > D.enemies[st.boss].hp - S.wave) {
-    S.waiting.push("narisuma");
-    fillWave();
+  if (S.t >= st.time) return finish(); // 制限時間を守り切った
+  const phase = Math.min(st.waves.length - 1, Math.floor(S.t / (st.time / st.waves.length)));
+  if (phase > S.wave) {
+    // 止めずに次の区切りへ。説明は練習とステージ前の説明で済ませる
+    if (st.boss) waveToast(waveName(st,phase), phase === 2 ? "偽の依頼を見破り、社外AIへの流出も止めよう。" : "");
+    else waveToast("新しい敵が加わった", "予算＋2");
+    startWave(phase);
     return;
   }
-  if (S.aiLive && !S.globals.has("airule")) return;
-  if (S.wave === st.waves.length-1) {
-    if (st.mid && S.midHits < 3) { S.waiting.push(st.mid); fillWave(); return; }
-    return finish();
-  }
-  const next = S.wave + 1;
-  // 本番では止めずに次の敵の流れへ。説明は練習とステージ前の説明で済ませる
-  if (st.boss) waveToast(waveName(st,next), next === 2 ? "偽の依頼を見破り、社外AIへの流出も止めよう。" : "");
-  else S.mapNote = "次の敵が近づいている。予算＋2。";
-  startWave(next);
+  fillWave();
 }
 function waveToast(title, sub) {
   let el = $("waveToast");
@@ -224,9 +231,10 @@ function flowPage(idx) {
   return `<h4>本番の流れ</h4><h3>${esc(st.name)}</h3>
     <p class="wave-line">${enemyLine(all)}</p>
     ${fresh.length ? '<p class="term">初登場　' + fresh.map(k => esc(D.enemies[k].name)).join('・') + '</p>' : ''}
-    <ul class="notes"><li>本番では途中で止まらない。どの敵がいつ・どの順で来るかは毎回ランダム。</li>
+    <ul class="notes"><li>制限時間 ${clock(st.time)} のあいだ、情報と業務を残して守り切ればクリア。</li>
+    <li>本番では途中で止まらない。同じ敵も何度でもやって来て、どの敵がいつ来るかは毎回ランダム。時間がたつほど間隔が短くなる。</li>
     <li>予兆が出たら、パターンを見分けて必要な守りを選ぼう。</li>
-    <li>敵を全部止めると次の敵が近づき、そのたびに予算が＋2（上限あり）。</li>
+    <li>時間がたつと新しい敵が加わり、そのたびに予算が＋2（上限あり）。</li>
     ${st.boss ? "<li>ボスの最後の形態では、偽の依頼を見破り、社外AIへの流出も止めよう。</li>" : ""}</ul>`;
 }
 function buildDrill(idx, keys) {
@@ -396,8 +404,8 @@ function stageBriefing(idx) {
   const st = D.stages[idx];
   const lvN = st.level || 1, lvMax = (R.levels || []).length || 5;
   const pages = [
-    `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}</p><p class="term">目標　${esc(st.goal)}　全${st.waves.length} WAVE</p>
-    <p>情報と業務を残して全WAVEを突破しよう。予兆と侵入は同時に最大${st.cap}件。<br>本番は途中で止まらない。敵の順番と予兆のタイミングは毎回ランダム。</p>
+    `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}</p><p class="term">目標　${esc(st.goal)}　制限時間 ${clock(st.time)}</p>
+    <p>制限時間 ${clock(st.time)} のあいだ、情報と業務を残して守り切ればクリア。予兆と侵入は同時に最大${st.cap}件。<br>本番は途中で止まらない。同じ敵も何度でもやって来て、順番と予兆のタイミングは毎回ランダム。</p>
     <div class="wave-line">${enemyLine([...new Set(st.waves.flat().concat(st.boss || []))])}</div>
     <p>★ クリア　★ 情報70以上　★ 流出ゼロ</p>
      <p>危険度 <b class="term">${"★".repeat(lvN)}${"☆".repeat(Math.max(0, lvMax - lvN))}</b><br><small>${esc(levelOf(st).note || "")}</small></p>`
@@ -412,7 +420,7 @@ function stageBriefing(idx) {
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
   const nu = (st.ults || []).filter(u => D.ultimates[u]);
   if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>`;
-  brief = { pages, i: 0, goLabel:"WAVE 1 を始める" };
+  brief = { pages, i: 0, goLabel:"防衛を始める" };
   showBrief();
 }
 
@@ -845,10 +853,10 @@ function finish() {
   const isBest = !prev || sc.total > prev.score;
   if (isBest) { best[st.id] = { score: sc.total, rank: sc.rank.id }; store.set("best", best); }
   const pages = [
-    `<h3>${esc(st.name)} CLEAR</h3><p>${st.tutorial ? "パン屋を守り切った！" : "★".repeat(earned)+"☆".repeat(3-earned)+"　全"+st.waves.length+" WAVE 突破"}</p>
+    `<h3>${esc(st.name)} CLEAR</h3><p>${st.tutorial ? "パン屋を守り切った！" : "★".repeat(earned)+"☆".repeat(3-earned)+"　"+clock(st.time)+" 守り切った"}</p>
      ${!st.tutorial ? '<p class="term">クリア ✓　情報70以上 '+(S.info>=70?'✓':'―')+'　流出ゼロ '+(S.leaked?'―':'✓')+'</p>' : ''}
-     ${st.mid ? '<p>ヒトジチ撃破！　必殺技「バックアップ・リザレクション」（バックアップ復旧）を解放。</p>' : ''}
-     ${st.boss ? '<div class="town"><b>ミラージュ撃破　全7ステージクリア！</b><p>町の明かりが戻った。声を確かめ、情報を守る習慣が、ミナトハラに根づいた。</p></div>' : ''}
+     ${st.mid ? '<p>' + (S.midHits >= 3 ? 'ヒトジチ撃破！' : 'ヒトジチから守り切った！') + '　必殺技「バックアップ・リザレクション」（バックアップ復旧）を解放。</p>' : ''}
+     ${st.boss ? '<div class="town"><b>' + (S.bossHp === 0 ? 'ミラージュ撃破' : 'ミラージュから町を守り切った') + '　全7ステージクリア！</b><p>町の明かりが戻った。声を確かめ、情報を守る習慣が、ミナトハラに根づいた。</p></div>' : ''}
      <div class="rankbox rank-${sc.rank.id}"><b class="rank">${sc.rank.id}</b><div><span class="rname">${esc(sc.rank.name)}</span>
        <span class="rscore">SCORE <b data-score="${sc.total}">${sc.total.toLocaleString()}</b> / 10,000</span>
        ${isBest && prev ? `<span class="rbest">自己ベスト更新！（前回 ${prev.score.toLocaleString()}・${prev.rank}）</span>` : prev ? `<span class="rprev">自己ベスト ${prev.score.toLocaleString()}・${prev.rank}</span>` : ""}</div></div>
@@ -1105,7 +1113,7 @@ function renderSide() {
 function renderLive() {
   const g = (id, v) => { const el = $(id); el.querySelector("i").style.width = Math.max(0, v) + "%"; el.querySelector("em").textContent = Math.max(0, Math.round(v)); };
   g("gInfo", S.info); g("gWork", S.work);
-  $("time").textContent = S.st.drill ? "練習中" : S.st.tutorial ? clock(Math.max(0, S.st.time - S.t)) : "STAGE " + S.idx + "/7";
+  $("time").textContent = S.st.drill ? "練習中" : clock(Math.max(0, S.st.time - S.t)); // 本番も残り時間を出す
   $("bfill").style.width = (S.budget >= R.budgetMax ? 100 : S.bAcc / regenSec() * 100) + "%";
   drawFoes();
 }
