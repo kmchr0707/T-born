@@ -201,6 +201,26 @@
     });
   }
   const box = byId('mbox');
+  new MutationObserver(() => {
+    const s = window.LL_DEBUG.S;
+    if (!s || s.st.tutorial || byId('game').hidden) return;
+    // 開始前、ポーズ、結果の案内を連続進行に合わせる。
+    const nodes = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode;
+      if (!node.data.includes('WAVE')) continue;
+      node.data = node.data.replace('WAVE 1 を始める','防衛を始める')
+        .replace('全WAVEを突破しよう','最後まで守り切ろう')
+        .replace(/　全\d+ WAVE( 突破)?/g,'')
+        .replace(/　WAVE \d+ \/ \d+/g,'');
+    }
+  }).observe(box,{childList:true,subtree:true});
+  // ボスの形態名と出現予告は残す。
+  const waveLabel = byId('waveIndex');
+  new MutationObserver(() => {
+    waveLabel.hidden = waveLabel.textContent.startsWith('WAVE ');
+  }).observe(waveLabel,{childList:true});
+
   function decorateScreen() {
     const road = box.querySelector('.road');
     const s = window.LL_DEBUG.S;
