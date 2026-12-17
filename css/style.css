@@ -484,3 +484,12 @@ body:has(#guide[open]) #mbox{display:none}
   #bossStatus{font-size:12px}
   #mission>div{gap:1px 6px}
 }
+
+/* 本番ステージのWAVE切り替え：止めずに上に小さく出す */
+#waveToast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:40;pointer-events:none;
+  background:rgba(10,16,24,.92);border:1px solid var(--lock);border-radius:10px;padding:8px 18px;text-align:center;
+  font-family:var(--mono);opacity:0}
+#waveToast b{display:block;color:var(--lock);letter-spacing:.06em}
+#waveToast small{display:block;opacity:.8;margin-top:2px}
+#waveToast.show{animation:waveToast 2.6s ease forwards}
+@keyframes waveToast{0%{opacity:0;transform:translate(-50%,-8px)}12%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}

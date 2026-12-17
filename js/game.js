@@ -74,13 +74,18 @@ function buildSchedule(st) {
   return st.tutorial ? st.spawns.map(sp => ({...sp})) : [];
 }
 function enemyLine(keys) {
-  return keys.map(k => '<span class="wave-foe">' + foeHead(k,36) + esc(D.enemies[k].name) + '</span>').join(' → ');
+  return keys.map(k => '<span class="wave-foe">' + foeHead(k,36) + esc(D.enemies[k].name) + '</span>').join(' ');
 }
 const waveName = (st,i) => st.boss ? ["第1形態・侵入","第2形態・偽の電話","第3形態・AI流出"][i] : "WAVE " + (i+1) + " / " + st.waves.length;
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  return list;
+}
 function startWave(index) {
   const st = S.st;
   S.wave = index;
-  S.waiting = st.waves[index].slice();
+  // 本番では、同じWAVEの敵がどの順で来るかは毎回ランダム
+  S.waiting = shuffle(st.waves[index].slice());
   S.sel = null;
   S.mapNote = "";
   S.waveBlocks = 0;
@@ -99,7 +104,8 @@ function fillWave() {
     const enemy = S.waiting.shift(), attack = D.attacks[enemy];
     const at = node(attack.at) ? attack.at : st.nodes.find(n => n.kind === "entrance").id;
     const prev = S.spawns.at(-1);
-    const time = Math.max(S.t + warnSec(), (prev?.time ?? -10) + 3);
+    // 予兆の間隔もランダム（3〜7秒）
+    const time = Math.max(S.t + warnSec() + Math.random() * 2, (prev?.time ?? -10) + 3 + Math.random() * 4);
     S.spawns.push({enemy, at, time, hint:attack.hint, help:helpFor(enemy)});
     S.dirty = true;
   }
@@ -119,24 +125,24 @@ function waveProgress() {
     return finish();
   }
   const next = S.wave + 1;
-  const lineup = st.waves[next];
-  const more = st.boss && next === 2 ? [st.boss,...lineup] : lineup;
-  const fresh = more.filter(k => !practice[k]?.seen && !seenBefore(S.idx).has(k));
-  modal(`<section class="wave-break"><h4>${waveName(st,S.wave)}　CLEAR</h4>
-    <h3>${waveName(st,next)}</h3>
-    <p>防御成功 ${S.waveBlocks} 回　情報 ${S.info}　業務 ${Math.round(S.work)}</p>
-    <p class="wave-line">${enemyLine(more)}</p>
-    ${fresh.length ? '<p class="term">初登場　'+ [...new Set(fresh)].map(k=>esc(D.enemies[k].name)).join('・')+'</p>' : ''}
-    <p>${st.boss && next===2 ? "偽の依頼を見破り、社外AIへの流出も止めよう。" : "予兆を見て、必要な守りを選ぼう。"}<br>準備中は時間が止まります。開始時に予算＋2（上限あり）。</p>
-    <div class="row"><button id="waveGo" class="ok">次のWAVEへ</button></div></section>`);
-  $("waveGo").onclick = () => { closeModal(); startWave(next); };
+  // 本番では止めずに次の敵の流れへ。説明は練習とステージ前の説明で済ませる
+  if (st.boss) waveToast(waveName(st,next), next === 2 ? "偽の依頼を見破り、社外AIへの流出も止めよう。" : "");
+  else S.mapNote = "次の敵が近づいている。予算＋2。";
+  startWave(next);
+}
+function waveToast(title, sub) {
+  let el = $("waveToast");
+  if (!el) { el = document.createElement("div"); el.id = "waveToast"; el.setAttribute("aria-live","polite"); document.body.append(el); }
+  el.innerHTML = `<b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}`;
+  el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
 }
 function renderMission() {
   const st = S.st, el = $("mission");
   el.hidden = !!st.tutorial;
   if (el.hidden) return;
   const pending = S.spawns.filter((sp,i) => !S.done.has(i));
-  const queue = [...pending.map(sp=>sp.enemy), ...S.waiting, ...(st.waves[S.wave+1] || [])].slice(0,3);
+  // 本番はランダムなので、まだ予兆が出ていない敵の順番は見せない
+  const queue = pending.map(sp=>sp.enemy).slice(0,3);
   const boss = st.mid || st.boss;
   const hp = st.mid ? 3-S.midHits : S.bossHp;
   const target = st.mid ? "ヒトジチ　あと" + hp + "回" :
@@ -144,7 +150,7 @@ function renderMission() {
   el.classList.toggle("boss-wave",!!boss);
   $("missionGoal").textContent = "★ " + target;
   $("waveIndex").textContent = waveName(st,S.wave);
-  $("waveNext").textContent = "出現順　" + (queue.map(k=>D.enemies[k].name).join(" → ") || "残る攻撃を防ごう");
+  $("waveNext").textContent = "予兆あり　" + (queue.map(k=>D.enemies[k].name).join("・") || "次の予兆を待とう");
   const badge = $("bossStatus");
   badge.hidden = !boss;
   if (boss) {
@@ -211,6 +217,18 @@ function drillPage(k, i, n) {
     <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span>${k === "verify" ? "" : `<small>（${esc(a.name)}）</small>`}<br>${esc(k === "verify" ? "いつもの連絡先にかけ直して、本物かどうか確かめる。" : a.desc)}</p>
     <p><small>${esc(how)}</small></p>`;
 }
+// 本番の流れ（以前はWAVEの合間に止めて説明していた内容）。練習の最後に見せる
+function flowPage(idx) {
+  const st = D.stages[idx], all = [...new Set(st.waves.flat().concat(st.boss ? [st.boss] : []))];
+  const fresh = all.filter(k => !seenBefore(idx).has(k));
+  return `<h4>本番の流れ</h4><h3>${esc(st.name)}</h3>
+    <p class="wave-line">${enemyLine(all)}</p>
+    ${fresh.length ? '<p class="term">初登場　' + fresh.map(k => esc(D.enemies[k].name)).join('・') + '</p>' : ''}
+    <ul class="notes"><li>本番では途中で止まらない。どの敵がいつ・どの順で来るかは毎回ランダム。</li>
+    <li>予兆が出たら、パターンを見分けて必要な守りを選ぼう。</li>
+    <li>敵を全部止めると次の敵が近づき、そのたびに予算が＋2（上限あり）。</li>
+    ${st.boss ? "<li>ボスの最後の形態では、偽の依頼を見破り、社外AIへの流出も止めよう。</li>" : ""}</ul>`;
+}
 function buildDrill(idx, keys) {
   const st = D.stages[idx], n = keys.length, steps = [];
   steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
@@ -233,7 +251,7 @@ function buildDrill(idx, keys) {
     <p><b>本番で覚えておくこと</b></p>
     <ul class="notes"><li>敵はいくつも重なって来る。予兆から、どのパターンかを見分けよう。</li>
     <li>守りは一度敵を止めると外れる。また来たら置き直そう。</li>
-    <li>置いている守りには、10秒ごとに維持費がかかる。敵が過ぎたら外して、予算を残そう。</li></ul>`],
+    <li>置いている守りには、10秒ごとに維持費がかかる。敵が過ぎたら外して、予算を残そう。</li></ul>`, flowPage(idx)],
     lastRow: `<button class="ok" id="dGo">本番を始める</button>`, end: true });
   return steps;
 }
@@ -379,7 +397,7 @@ function stageBriefing(idx) {
   const lvN = st.level || 1, lvMax = (R.levels || []).length || 5;
   const pages = [
     `<h3>${esc(st.name)}</h3><p>${esc(st.intro)}</p><p class="term">目標　${esc(st.goal)}　全${st.waves.length} WAVE</p>
-    <p>情報と業務を残して全WAVEを突破しよう。予兆と侵入は同時に最大${st.cap}件。</p>
+    <p>情報と業務を残して全WAVEを突破しよう。予兆と侵入は同時に最大${st.cap}件。<br>本番は途中で止まらない。敵の順番と予兆のタイミングは毎回ランダム。</p>
     <div class="wave-line">${enemyLine([...new Set(st.waves.flat().concat(st.boss || []))])}</div>
     <p>★ クリア　★ 情報70以上　★ 流出ゼロ</p>
      <p>危険度 <b class="term">${"★".repeat(lvN)}${"☆".repeat(Math.max(0, lvMax - lvN))}</b><br><small>${esc(levelOf(st).note || "")}</small></p>`
