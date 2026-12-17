@@ -19,7 +19,8 @@
     <p class="lead">全7ステージで町の情報を守り、黒幕ミラージュを倒そう。</p>
     <div id="cast" aria-hidden="true"></div>
     <nav class="menu">
-      <button id="tStart" class="primary">はじめる</button>
+      <button id="tStart" class="primary">はじめから　町のパン屋さん<small>チュートリアルから開始・記録は残ります</small></button>
+      <button id="tResume" hidden></button>
       <button id="tSelect">ステージマップ</button>
       <button id="tGallery" aria-haspopup="dialog">図鑑</button>
       <button id="tBook" hidden>必殺技の図鑑</button>
@@ -33,6 +34,7 @@
   <header class="hud" id="hud">
     <button id="pause" class="icon" aria-label="一時停止">II</button>
     <div class="stage"><small id="stageName"></small><b id="time">0:00</b></div>
+    <button id="locationStrip" type="button"></button>
     <div class="g" id="gInfo"><label>情報</label><div class="bar"><i></i></div><em></em></div>
     <div class="g" id="gWork"><label>業務</label><div class="bar"><i></i></div><em></em></div>
     <div class="budget"><label>予算</label><b id="budget"></b><div class="bbar"><i id="bfill"></i></div></div>
@@ -111,6 +113,141 @@
   const byId = id => document.getElementById(id);
   const guide = byId('guide');
   const data = window.LL_DATA;
+  // タイトルで開始地点を明示し、既存のクリア記録は変更しない。
+  const stages = data.stages;
+  const finalIndex = stages.length - 1;
+  const stageLabel = i => i === 0 ? 'チュートリアル' : 'ステージ ' + i + ' / ' + finalIndex;
+  const shortNames = ['パン屋','ネットショップ','小学校','配送センター','中ボス','病院','町役場','最終決戦'];
+  const buildings = [
+    'M4 16a6 6 0 0 1 4-10h16a6 6 0 0 1 4 10v11H4ZM11 6l-3 6m11-6-3 6m11-5-3 6',
+    'M4 14v13h24V14M3 13l3-8h20l3 8Q26 19 22 13Q19 19 16 13Q13 19 10 13Q6 19 3 13ZM13 27v-8h6v8',
+    'M2 27h28M4 26V12h6v14m12 0V12h6v14M10 12V8l6-5 6 5v4M14 27v-6h4v6M16 10v3h2',
+    'M3 27V11l13-7 13 7v16ZM9 27V14h14v13M9 18h14M9 22h14',
+    'M4 9l6 4 6-8 6 8 6-4-2 15H6ZM7 28h18M12 18h1m6 0h1',
+    'M5 28V5h22v23ZM16 9v9m-4.5-4.5h9M13 28v-6h6v6',
+    'M2 11L16 3l14 8ZM4 25h24M2 29h28M7 14v8m6-8v8m6-8v8m6-8v8',
+    'M16 3l12 5v8q0 8-12 13Q4 24 4 16V8ZM11 16l4 4 7-9'
+  ];
+  function progress() {
+    try { return new Set(JSON.parse(localStorage.getItem('leaklock.cleared')) || []); }
+    catch { return new Set(); }
+  }
+  function nextIndex() {
+    const done = progress();
+    return stages.findIndex(st => !done.has(st.id));
+  }
+  function updateTitle() {
+    const i = nextIndex();
+    const resume = byId('tResume');
+    resume.hidden = i < 1;
+    if (i > 0) {
+      resume.dataset.stage = i;
+      const place = document.createElement('small');
+      place.textContent = stages[i].place;
+      resume.replaceChildren('続きから　' + stageLabel(i), place);
+    }
+  }
+  const normalStart = byId('tStart').onclick;
+  byId('tStart').onclick = () => {
+    // 設定画面で指定された再練習フラグは本体側で消費する。
+    let replay = false;
+    try { replay = localStorage.getItem('leaklock.replayTutorial') === 'true'; } catch {}
+    if (replay) normalStart();
+    else window.LL_DEBUG.newStage(0);
+  };
+  byId('tResume').onclick = () => {
+    const i = nextIndex();
+    if (i > 0 && String(i) === byId('tResume').dataset.stage) window.LL_DEBUG.newStage(i);
+    else updateTitle();
+  };
+  updateTitle();
+  new MutationObserver(updateTitle).observe(byId('title'), {attributes:true,attributeFilter:['hidden']});
+  window.addEventListener('storage',updateTitle);
+
+  function routeStrip(index) {
+    const strip = document.createElement('div');
+    strip.className = 'journey';
+    strip.setAttribute('aria-label',stageLabel(index) + '　' + stages[index].place);
+    stages.forEach((st,i) => {
+      const dot = document.createElement('span');
+      dot.textContent = i || '練';
+      dot.title = st.place;
+      if (i === index) dot.setAttribute('aria-current','step');
+      if (i < index) dot.className = 'passed';
+      strip.append(dot);
+    });
+    return strip;
+  }
+
+  function townMap(road,index,interactive) {
+    const cleared = progress();
+    road.classList.add('town-map');
+    road.setAttribute('aria-label','ミナトハラのステージマップ');
+    stages.forEach((st,i) => {
+      const pin = interactive ? road.querySelector('[data-s="'+i+'"]') : document.createElement('div');
+      const done = cleared.has(st.id);
+      const status = interactive ? pin.querySelector('strong').textContent : done ? 'クリア' : '';
+      const here = i === index;
+      pin.className = 'town-pin' + (done ? ' complete':'') + (st.mid||st.boss?' rival':'');
+      pin.dataset.point = i;
+      if (here) pin.setAttribute('aria-current','step');
+      const note = here ? (interactive ? '次の地点' : '現在地') : status;
+      pin.title = stageLabel(i) + '　' + st.place + '　' + (st.goal || '操作を覚えよう');
+      pin.setAttribute('aria-label',pin.title + '　' + note);
+      pin.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="'+buildings[i]+'"/></svg>'+
+        '<span><b>' + (i ? i + '　' : '練習　') + shortNames[i] + '</b><small></small></span>';
+      pin.querySelector('small').textContent = note || '・';
+      if (!interactive) road.append(pin);
+    });
+  }
+  const box = byId('mbox');
+  function decorateScreen() {
+    const road = box.querySelector('.road');
+    const s = window.LL_DEBUG.S;
+    if (road) {
+      const next = nextIndex();
+      townMap(road,next,true);
+      box.querySelector('h3').textContent = 'ミナトハラ防衛マップ';
+      const intro = box.querySelector('p');
+      intro.textContent = next < 0 ? '全ステージクリア！' : '次の地点　' + stageLabel(next);
+      const count = stages.slice(1).filter(st=>progress().has(st.id)).length;
+      intro.append('　｜　クリア ' + count + ' / ' + finalIndex);
+      return;
+    }
+    if (!s || s.over || byId('game').hidden) return;
+    const pause = byId('pR');
+    if (pause) {
+      const atlas = document.createElement('div');
+      townMap(atlas,s.idx,false);
+      pause.closest('.list').before(atlas);
+    } else if (byId('bPage') && (s.st.drill ? s.tut === 0 : s.t === 0)) {
+      const head = document.createElement('div');
+      head.className = 'stage-arrival';
+      head.textContent = '現在地　' + stageLabel(s.idx) + (s.st.drill ? ' ｜ 練習' : '');
+      byId('bPage').prepend(head,routeStrip(s.idx));
+    }
+    box.scrollTop = 0;
+  }
+  new MutationObserver(() => {
+    if (!box.querySelector('.town-map,.stage-arrival')) decorateScreen();
+  }).observe(box,{childList:true});
+  let atStage;
+  function showLocation() {
+    const s = window.LL_DEBUG.S;
+    if (!s || s.over || byId('game').hidden || atStage === s) return;
+    atStage = s;
+    const where = byId('locationStrip');
+    where.replaceChildren(routeStrip(s.idx));
+    const label = document.createElement('span');
+    label.textContent = (s.st.tutorial ? stageLabel(s.idx) + '\n' : '') + 'マップを見る';
+    where.append(label);
+    where.firstElementChild.title = stageLabel(s.idx) + '　' + stages[s.idx].place;
+    where.dataset.stage = s.idx;
+    where.setAttribute('aria-label','現在地　'+stageLabel(s.idx)+'　'+stages[s.idx].place+'。一時停止してマップを表示');
+  }
+  byId('locationStrip').onclick = () => byId('pause').click();
+  new MutationObserver(showLocation).observe(byId('stageName'),{childList:true});
+
   const targets = {
     door: 'カギヌスミ・スキマ・ヒトジチの侵入を防ぐ。設置中は業務ゲージを消費する。',
     mfa: 'カギヌスミの合鍵を無効にする。',
