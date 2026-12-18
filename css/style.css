@@ -812,3 +812,15 @@ details.more>*:not(summary){font-size:14px}
 .bigsay #says .say button{color:#06231b;border-color:#06231b;font-size:14px;min-height:36px;margin-top:6px}
 .bigsay #says .say[data-mood=alert]{border-color:#ff3b5c;box-shadow:0 0 30px #ff3b5c66,0 6px 24px #000a}
 @media(max-width:900px){.bigsay #says{left:8px;right:8px;width:auto;max-width:none;bottom:calc(var(--abar,202px) + 8px)}.bigsay #says .say{font-size:19px;grid-template-columns:48px 1fr;padding:10px 12px}.bigsay #says .sface svg,.bigsay #says .sface img{width:48px;height:48px}}
+
+/* ===== 左下のログ欄を先輩AOIの場所に（rules.v2.aoiLog）：マップにかぶらない。スマホは画面下に固定のまま ===== */
+.aoilog .feed{display:none}
+@media(min-width:901px){
+.aoilog .tut{position:static;bottom:auto;left:auto;right:auto;padding:6px 0 0;pointer-events:auto;z-index:auto;flex:none}
+.aoilog .tutbox{max-width:none;max-height:none;overflow:visible}
+.aoilog #says{position:static;left:auto;right:auto;bottom:auto;transform:none;width:auto;max-width:none;flex:none;display:flex;flex-direction:column;justify-content:center;min-height:84px;margin:6px 0 0}
+.aoilog #says .say{pointer-events:auto;box-shadow:0 0 18px #2ef2c044}
+.aoilog #says .say b{display:inline-block!important;margin:0 10px 0 0!important}
+.aoilog .game:not([data-mode=real]) #says{display:none}
+.aoilog #says:empty::before{content:"先輩AOI　見守ってるよ";align-self:flex-start;padding:8px 14px;border:2px dashed #2ef2c055;border-radius:999px;color:#2ef2c0aa;font:700 14px var(--mono)}
+}
