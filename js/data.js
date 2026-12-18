@@ -22,6 +22,7 @@ window.LL_DATA = {
     singleUse: ["door", "mfa", "watch", "patrol", "encrypt", "backup", "carry"],
     skillToAwaken: 2,   // 必殺技に覚醒するまでに必要な「止めた回数」
     warnSec: 8,         // 敵が来る何秒前に予兆を出すか
+    drillUlts: true,    // 本番前の練習で、そのステージの新しい必殺技も一度押してみる（false で前の形に戻る）
     spawnGap: [5, 2.5], // 本番で予兆と予兆の間隔（秒）。始め→終わりに向けて短くなる（＋0〜2秒のゆらぎ）
     edgeSec: 4.8,         // 敵が隣の場所へ進むのにかかる秒数
     replySec: 7,        // なりすましの依頼に答えるまでの制限時間（秒）
