@@ -24,6 +24,7 @@
       <button id="tSelect">ステージマップ</button>
       <button id="tGallery" aria-haspopup="dialog">図鑑</button>
       <button id="tBook" hidden>必殺技の図鑑</button>
+      <button id="tMemo" hidden>先輩のメモ</button>
       <button id="tSettings">設定</button>
     </nav>
   </div>
@@ -760,7 +761,10 @@
     const prev = step && script[s.tut - 1];
     const location = t => t.at || ({'place:door':'web','place:watch':'desk'})[t.wait];
     const name = id => s.st.nodes.find(n => n.id === id)?.name;
-    if (step?.focus === 'hud') {
+    if (step?.focus === 'hints') { // 新しいチュートリアル：右の予兆欄を見てもらう
+      target = byId('hints');
+      label = '右の「予兆」を見よう';
+    } else if (step?.focus === 'hud') {
       const info = step.text.includes('情報ゲージ');
       const work = step.text.includes('業務ゲージ');
       target = info ? byId('gInfo') : work ? byId('gWork') : byId('budget').parentElement;
@@ -783,6 +787,8 @@
         label = '「' + (action.skill || action.name) + '」を押す';
         hint = !!byId('hints').querySelector('[data-k]');
       }
+    } else if (step?.wait === 'block' && step.free) {
+      // ためしステージの2回目は自分で守るので、注目の案内は出さない
     } else if (step?.wait === 'block') {
       mode = '観察';
       if (step.setup === 'verify') {
