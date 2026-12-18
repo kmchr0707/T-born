@@ -170,6 +170,7 @@ Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.lang
 | --- | --- | --- |
 | 敵キャラクターのイラスト | ChatGPT（OpenAI）の画像生成AI（2026年12月17日生成）。企画・設定は制作チーム | [OpenAI 利用規約](https://openai.com/policies/terms-of-use/) に従って使用 |
 | 予兆の「町の声」・「アオイ先輩のひとこと」 | Adaption（AutoScientist）で LoRA 学習した `Qwen/Qwen3-4B-Base` | ベースモデル：[Qwen/Qwen3-4B-Base](https://huggingface.co/Qwen/Qwen3-4B-Base)（Apache License 2.0） |
+| BGM（チュートリアル・通常ステージ） | 楽曲「Breach（DARK MIX）」。ChatGPT（OpenAI）によるAI作曲と、プログラムによる音声合成で制作 | [OpenAI 利用規約](https://openai.com/policies/terms-of-use/) に従って使用 |
 | 文字（フォント） | JetBrains Mono、Noto Sans JP（Google Fonts から読み込み） | [SIL Open Font License 1.1](https://openfontlicense.org/) |
 | プログラムの作成 | 制作チームが Claude Code（Anthropic）を使って作成 | — |
 
