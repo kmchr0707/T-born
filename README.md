@@ -23,6 +23,10 @@ ShipLabHackathonの作品
 | `css/style.css` | 見た目（色、文字、ボタン、ウィンドウ） |
 | `js/data.js` | 敵、守り、必殺技、ステージ、「その後の町」の文章、チュートリアルの台本などのデータ |
 | `js/game.js` | ゲームの進行（ターン、敵の動き、判定、描画） |
+| `js/ui.js` | 画面の補助（タイトルの続きから、マップの現在地、案内のひとこと、守りの対応表、図鑑、効果音、配置先の表示）。`game.js` の状態を読んで表示を足すだけ |
+| `js/music.js` | BGMの再生と音量（通常ステージ・中ボス・ラスボスで曲を切り替える） |
+| `js/ai_text.js` | Adaption で学習したAIが書いた文（`tools/build_ai_text.py` で作る。手で直さない） |
+| `assets/` | 敵の絵（`assets/enemies/`）とBGM（`assets/audio/`：通常ステージ `stage-bgm.wav`、中ボス `mid-bgm-hex-pursuit.wav`、ラスボス `final-bgm-null-throne.wav`） |
 
 敵やステージを追加・変更するときは `js/data.js` だけを書き換えれば反映されます。
 
