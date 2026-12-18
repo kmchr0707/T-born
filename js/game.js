@@ -69,6 +69,11 @@ document.body.classList.toggle("scan", CFG.scan);
 document.body.classList.toggle("guide2", !!V2.bigGuide);
 document.body.classList.toggle("aoi2", !!V2.aoiStyle);
 document.body.classList.toggle("bigsay", !!V2.bigSay);
+document.body.classList.toggle("aoilog", !!V2.aoiLog);
+if (V2.aoiLog && $("feed") && $("tut")) { // 左下のログ欄の場所に、先輩AOI（チュートリアルの吹き出しとひとこと）を置く
+  $("feed").before($("tut"));
+  if (!$("says")) { const b = document.createElement("div"); b.id = "says"; b.setAttribute("aria-live", "polite"); $("feed").before(b); }
+}
 // rules.v2.aoiStyle：セリフに合わせて先輩AOIの表情を変える（ふつう・うれしい・注意）
 const AOI_FACES = (() => {
   const head = `<rect width="60" height="60" fill="#04090c" stroke="#2ef2c0"/><path d="M10 58 Q10 30 30 12 Q50 30 50 58 Z" fill="#0d1f26" stroke="#2ef2c0" stroke-width="1.5"/><ellipse cx="30" cy="38" rx="11" ry="13" fill="#04090c"/>`;
@@ -310,7 +315,9 @@ function newStage(idx, opts) {
 }
 
 // ステージ前の練習：そのステージで新しく使える守りを、ゲームの中で一回ずつ試す（D.drills）
-const drilled = new Set(store.get("waveDrills", []));
+// rules.v2.tutorialFirst：新しい形の記録は別のキー（waveTry）に残す。前の形で遊んだ記録は引き継がず、全員がステージ1から一度チュートリアルを体験する
+const DRILL_KEY = V2.tutorialFirst ? "waveTry" : "waveDrills";
+const drilled = new Set(store.get(DRILL_KEY, []));
 // そのステージで新しく覚醒できるようになる必殺技（練習で一度押してみる）
 // data.js の rules.drillUlts を false にすると、必殺技の練習をやめて前の形（守りの練習だけ）に戻る
 const drillUlts = idx => R.drillUlts === false ? [] : (D.stages[idx].ults || []).filter(u => D.ultimates[u] && ultSrc(u));
@@ -458,7 +465,7 @@ function drillSetup(k) {
 }
 function endDrill(skip) {
   const idx = S.idx, keys = drillKeys(idx);
-  drilled.add(D.stages[idx].id); store.set("waveDrills", [...drilled]);
+  drilled.add(D.stages[idx].id); store.set(DRILL_KEY, [...drilled]);
   $("tut").hidden = true;
   // チュートリアルと、tryOnce の体験のあとは説明を出さずにそのまま本番スタート（ボスの紹介があるステージは説明を出す）
   const noBrief = !skip && (isTutShop(idx) || (V2.drill && V2.tryOnce && !D.stages[idx].boss));
@@ -551,7 +558,7 @@ const saidOnce = new Set(); // ページを開いている間、同じひとこ�
 function say(text, head, more, foe) {
   if (!V2.softTips) return;
   let box = $("says");
-  if (!box) { box = document.createElement("div"); box.id = "says"; box.setAttribute("aria-live", "polite"); document.body.append(box); }
+  if (!box) { box = document.createElement("div"); box.id = "says"; box.setAttribute("aria-live", "polite"); if (V2.aoiLog && $("feed")) $("feed").before(box); else document.body.append(box); }
   // ひとこと自体は押せない（下のマップを押すじゃまをしない）。「くわしく」だけ押せる
   const el = document.createElement("div");
   el.className = "say";
@@ -575,7 +582,7 @@ function memoPage(head, text) {
 }
 // 先輩のメモ：チュートリアルで省いた説明と、本番の説明をまとめて読める（タイトルと一時停止から）
 function showMemo(ret) {
-  const items = (D.memo || []).concat(Object.values(D.tips || {}), D.budgetTip ? [D.budgetTip] : []);
+  const items = (D.memo || []).concat(Object.values(D.tips || {}), D.budgetTip ? [D.budgetTip] : [], V2.tutorialFirst ? D.stages.filter(x => x.briefing && !x.tutorial).map(x => ({ head: x.place + "のコツ", text: x.briefing })) : []);
   modal(`<h3>先輩のメモ</h3><p><small>遊びながら覚えたことを、ここでいつでも読み返せるよ。</small></p>
     <dl class="memo">${items.map(m => `<dt>${esc(m.head)}</dt><dd>${esc(m.text)}</dd>`).join("")}</dl>
     <div class="row"><button class="ok" id="mBack">もどる</button></div>`);
@@ -694,7 +701,7 @@ function aoiBrief(idx, noGoal) {
     newCounters(st, st.boss).forEach(id => S.explained.add(id));
     lines.push(() => say(`ボスの「${e.name}」が来る！`, e.name, `${e.method}${e.trait ? "　" + e.trait : ""}`, st.boss));
   }
-  if (st.briefing) { const f = firstLine(st.briefing); lines.push(() => say(f, f, f !== st.briefing ? st.briefing : "")); }
+  if (st.briefing && !V2.tutorialFirst) { const f = firstLine(st.briefing); lines.push(() => say(f, f, f !== st.briefing ? st.briefing : "")); }
   lines.forEach((fn, k) => later(2 + k * 6, fn));
 }
 
@@ -1838,7 +1845,7 @@ function settings(ret) {
   <p style="margin-top:12px"><button id="mReplay">チュートリアルと練習をもう一度見る</button><br><small id="mReplayNote">練習は、はじめてのステージでだけ出ます（このブラウザに記録）。押すと記録を消し、次の「はじめる」からチュートリアル、各ステージの前に練習がまた出ます。</small></p>
   <div class="row"><button class="ok" id="mBack">決定</button></div>`);
   $("mReplay").onclick = () => {
-    drilled.clear(); store.set("drilled", []); store.set("waveDrills", []); store.set("replayTutorial", true);
+    drilled.clear(); store.set("drilled", []); store.set("waveDrills", []); store.set("waveTry", []); store.set("replayTutorial", true);
     $("mReplayNote").textContent = "記録を消しました。次の「はじめる」はチュートリアルから始まり、各ステージの前に練習が出ます。";
   };
   $("setForm").onchange = ev => {
