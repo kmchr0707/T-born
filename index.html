@@ -457,7 +457,7 @@
   const styleKey = 'leaklock.effectsStyle';
   let retro = true;
   try { retro = localStorage.getItem(styleKey) !== 'digital'; } catch {}
-  function effect(clear) {
+  function effect(clear, defense) {
     if (!audio || !effectsVolume || document.hidden) return;
     const now = audio.currentTime;
     if (clear && now - lastClear < 0.09) return;
@@ -475,7 +475,18 @@
       osc.start(start);
       osc.stop(start + duration);
     }
-    if (retro && clear) {
+    if (defense === 'place') {
+      // 盾の留め具がはまり、上昇する和音が残る。
+      tone(0, 180, 78, 0.105, 0.32, 'triangle');
+      [392, 587.33, 783.99].forEach((hz,i) =>
+        tone(0.025 + i*0.043, hz, hz, 0.24, retro ? 0.065 : 0.15, retro ? 'square' : 'sine'));
+    } else if (defense === 'break') {
+      // 撃破音の後半にずらし、短い破片音を重ねる。
+      const offset = Math.max(0, lastClear + 0.24 - now);
+      tone(offset, 230, 52, 0.15, 0.29, 'triangle');
+      [1640, 910, 1260, 580, 390].forEach((hz,i) =>
+        tone(offset + i*0.027, hz, hz*0.48, 0.066, retro ? 0.062 : 0.14, retro ? 'square' : 'triangle'));
+    } else if (retro && clear) {
       [987.77,740,587.33,493.88,370,293.66,246.94,185].forEach((hz,i) =>
         tone(0.035*i, hz, hz, 0.107, 0.057, 'square'));
       tone(0, 220, 40, 0.35, 0.2, 'triangle');
@@ -913,7 +924,39 @@
     }
   }
   // 本体がボタンやSVGを作り直したときも、表示だけを更新する。
-  const placementObserver = new MutationObserver(markPlaces);
+  // 守りの実際の増減で判断。練習の初期配置や画面の再描画では鳴らさない。
+  let previousTimers, previousGuards = new Map(), guardLog = 0, lastGuardHit = 0;
+  function checkDefenses() {
+    const s = window.LL_DEBUG.S;
+    if (!s || byId('game').hidden) return;
+    const guards = new Map();
+    for (const [node, list] of Object.entries(s.placed)) {
+      for (const id of list) guards.set(node + ':' + id, Infinity);
+    }
+    for (const id of s.globals) guards.set('*:' + id, Infinity);
+    for (const id of ['patch', 'train']) {
+      for (const [node, end] of Object.entries(s.timers[id])) {
+        if (end > s.t) guards.set(node + ':' + id, end);
+      }
+    }
+    const hit = s.fx.reduce((n,f) => f.type === 'guard' ? Math.max(n, f.id) : n, 0);
+    if (previousTimers === s.timers) {
+      const added = [...guards].some(([key,end]) => !previousGuards.has(key) || previousGuards.get(key) < end);
+      const lost = [...previousGuards].some(([key,end]) => end > s.t && !guards.has(key));
+      if (added) effect(false, 'place');
+      if (lost && (hit > lastGuardHit || s.log.slice(guardLog).some(e => e.type === 'block'))) {
+        queueMicrotask(() => effect(false, 'break'));
+      }
+    }
+    previousTimers = s.timers;
+    previousGuards = guards;
+    guardLog = s.log.length;
+    lastGuardHit = hit;
+  }
+  const placementObserver = new MutationObserver(() => {
+    markPlaces();
+    checkDefenses();
+  });
   placementObserver.observe(strip,{childList:true});
   placementObserver.observe(map,{childList:true});
 
