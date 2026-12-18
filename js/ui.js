@@ -360,7 +360,38 @@
   const styleKey = 'leaklock.effectsStyle';
   let retro = true;
   try { retro = localStorage.getItem(styleKey) !== 'digital'; } catch {}
-  function effect(clear, defense) {
+  const guardSoundKey = 'leaklock.guardSounds';
+  let guardSounds = true;
+  try { guardSounds = localStorage.getItem(guardSoundKey) !== 'off'; } catch {}
+  const scoreKey = 'leaklock.scoreSounds';
+  let scoreSounds = true;
+  try { scoreSounds = localStorage.getItem(scoreKey) !== 'off'; } catch {}
+  let scoreObserver;
+  new MutationObserver(() => {
+    scoreObserver?.disconnect();
+    const score = byId('mbox').querySelector('[data-score]');
+    if (!score || !scoreSounds) return;
+    const target = Number(score.dataset.score).toLocaleString();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      effect(false, null, 1);
+      return;
+    }
+    let last = -Infinity;
+    scoreObserver = new MutationObserver(() => {
+      if (!score.isConnected || byId('modal').hidden) return;
+      if (score.textContent === target) {
+        scoreObserver.disconnect();
+        effect(false, null, 1);
+      } else if (performance.now() - last >= 78) {
+        last = performance.now();
+        const value = Number(score.textContent.replace(/[^0-9]/g, ''));
+        effect(false, null, Math.min(0.99, value / Number(score.dataset.score)));
+      }
+    });
+    scoreObserver.observe(score, {childList:true});
+  }).observe(byId('mbox'), {childList:true});
+  function effect(clear, defense, progress) {
+    if (defense && !guardSounds) return;
     if (!audio || !effectsVolume || document.hidden) return;
     const now = audio.currentTime;
     if (clear && now - lastClear < 0.09) return;
@@ -378,23 +409,65 @@
       osc.start(start);
       osc.stop(start + duration);
     }
-    if (defense === 'place') {
-      // 着地 → システム起動 → レトロな完了音
-      tone(0, 218, 74, 0.21, 0.28, 'triangle');
-      tone(0.005, 425, 292, 0.1, 0.11, 'sine');
-      tone(0.009, 116, 80, 0.24, 0.12, 'sine');
-      tone(0.055, 1240, 806, 0.054, 0.075, 'triangle');
-      tone(0.067, 110, 420, 0.29, 0.16, 'triangle');
-      [392,523.25,784].forEach((hz,i) =>
-        tone(0.105 + i*0.052, hz, hz, 0.235, retro ? 0.057 : 0.11, retro ? 'square' : 'sine'));
-      tone(0.265, 1046.5, 1046.5, 0.135, 0.094, 'sine');
+    if (progress === 1) {
+      // 表示中のランクを使い、判定基準は本体に任せる。
+      const rank = byId('mbox').querySelector('.rankbox .rank')?.textContent.trim();
+      const tunes = {
+        S: [392, 523.25, 659.25, 784, 1046.5, 987.77, 1046.5],
+        A: [392, 493.88, 587.33, 784, 987.77],
+        B: [329.63, 392, 523.25, 659.25],
+        C: [392, 329.63, 392]
+      };
+      const melody = tunes[rank] || tunes.B;
+      const beat = rank === 'S' ? 0.078 : rank === 'C' ? 0.13 : 0.1;
+      melody.forEach((hz, i) => {
+        const last = i === melody.length - 1;
+        tone(i * beat, hz, hz, last ? 0.42 : 0.2, retro ? 0.05 : 0.115, retro ? 'square' : 'sine');
+        if (last) tone(i * beat, hz / 2, hz / 2, 0.46, 0.13, 'triangle');
+      });
+      if (rank === 'S') tone(6 * beat, 659.25, 659.25, 0.5, 0.075, 'sine');
+    } else if (progress !== undefined) {
+      const hz = [294, 330, 392, 440, 494, 587, 659][Math.floor(progress * 7)];
+      tone(0, hz, hz, 0.067, retro ? 0.043 : 0.105, retro ? 'square' : 'sine');
+    } else if (defense === 'place') {
+      // 試聴版「滑らか・低め」：設置音だけ3半音下げる
+      const ratio = 2 ** (-3 / 12);
+      tone(0, 211 * ratio, 73.42 * ratio, 0.26, 0.26, 'triangle');
+      tone(0.004, 416 * ratio, 293.66 * ratio, 0.12, 0.096, 'sine');
+      tone(0.008, 112 * ratio, 73.42 * ratio, 0.31, 0.135, 'sine');
+      function layer(wave, offset, from, to, rise, peak, end) {
+        const t = now + offset;
+        const osc = audio.createOscillator(), gain = audio.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(from * ratio, t);
+        osc.frequency.exponentialRampToValueAtTime(to * ratio, t + rise);
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(peak * effectsVolume / 100, t + rise);
+        gain.gain.exponentialRampToValueAtTime(0.00001, now + end);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(t);
+        osc.stop(now + end);
+      }
+      layer('triangle', 0.013, 98, 293.66, 0.087, 0.13, 0.42);
+      [293.66, 392, 587.33].forEach((f, i) => {
+        const t = 0.069 + i * 0.036;
+        layer(retro ? 'square' : 'triangle', t, f * 0.99, f, 0.015, 0.043 - i * 0.006, 0.395);
+        layer('sine', t, f * 0.97, f, 0.025, 0.056 - i * 0.009, 0.43);
+      });
+      layer('sine', 0.139, 587.33, 784, 0.045, 0.029, 0.39);
     } else if (defense === 'break') {
       const offset = Math.max(0, lastClear + 0.24 - now);
-      tone(offset, 175, 43, 0.45, 0.23, 'triangle');
-      tone(offset, 392, 84, 0.21, 0.09, 'triangle');
-      tone(offset+0.09, 115, 48, 0.38, 0.14, 'sine');
-      [1480,743,1090,487,695,237].forEach((hz,i) =>
-        tone(offset + [0,0.015,0.05,0.086,0.155,0.24][i], hz, hz*0.62, 0.14, 0.047-i*0.005, retro ? 'square' : 'triangle'));
+      // 設置時の和音を逆順に崩し、低い衝撃の余韻に重ねる。
+      const ratio = 2 ** (-3 / 12);
+      tone(offset, 175 * ratio, 48, 0.45, 0.23, 'triangle');
+      tone(offset, 392 * ratio, 84, 0.21, 0.09, 'triangle');
+      tone(offset + 0.06, 115 * ratio, 44, 0.38, 0.14, 'sine');
+      [988, 587.33, 742, 392, 293.66, 196].forEach((hz, i) => {
+        const start = offset + [0, 0.015, 0.043, 0.071, 0.108, 0.16][i];
+        const f = hz * ratio;
+        tone(start, f, f * 0.57, 0.19, 0.041 - i * 0.004, retro ? 'square' : 'triangle');
+        tone(start, f * 0.5, f * 0.28, 0.26, 0.055 - i * 0.006, 'sine');
+      });
     } else if (retro && clear) {
       [987.77,740,587.33,493.88,370,293.66,246.94,185].forEach((hz,i) =>
         tone(0.035*i, hz, hz, 0.107, 0.057, 'square'));
@@ -454,7 +527,31 @@
       enableSound();
       effect(false);
     };
-    field.append(style);
+    const guardLabel = document.createElement('label');
+    guardLabel.style.display = 'block';
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.id = 'guardSounds';
+    toggle.checked = guardSounds;
+    toggle.onchange = e => {
+      e.stopPropagation();
+      guardSounds = toggle.checked;
+      try { localStorage.setItem(guardSoundKey, guardSounds ? 'on' : 'off'); } catch {}
+    };
+    guardLabel.append(toggle, ' 守りの設置音・破壊音');
+    const scoreLabel = document.createElement('label');
+    scoreLabel.style.display = 'block';
+    const scoreToggle = document.createElement('input');
+    scoreToggle.type = 'checkbox';
+    scoreToggle.id = 'scoreSounds';
+    scoreToggle.checked = scoreSounds;
+    scoreToggle.onchange = e => {
+      e.stopPropagation();
+      scoreSounds = scoreToggle.checked;
+      try { localStorage.setItem(scoreKey, scoreSounds ? 'on' : 'off'); } catch {}
+    };
+    scoreLabel.append(scoreToggle, ' スコア集計・確定音');
+    field.append(style, guardLabel, scoreLabel);
     form.append(field);
   }).observe(byId('mbox'), {childList:true});
 

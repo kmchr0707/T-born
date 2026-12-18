@@ -87,6 +87,12 @@ function pop(el, delay) {
 document.body.classList.toggle("scan", CFG.scan);
 document.body.classList.toggle("guide2", !!V2.bigGuide);
 document.body.classList.toggle("aoi2", !!V2.aoiStyle);
+document.body.classList.toggle("bigsay", !!V2.bigSay);
+document.body.classList.toggle("aoilog", !!V2.aoiLog);
+if (V2.aoiLog && $("feed") && $("tut")) { // 左下のログ欄の場所に、先輩AOI（チュートリアルの吹き出しとひとこと）を置く
+  $("feed").before($("tut"));
+  if (!$("says")) { const b = document.createElement("div"); b.id = "says"; b.setAttribute("aria-live", "polite"); $("feed").before(b); }
+}
 // rules.v2.aoiStyle：セリフに合わせて先輩AOIの表情を変える（ふつう・うれしい・注意）
 // 先輩AOIの顔（index.html の #tut にも同じ絵がある）。AOI_HEAD は頭の形、AOI_EYES はふつうの目
 const AOI_HEAD = `<rect width="60" height="60" fill="#04090c" stroke="#2ef2c0"/><path d="M10 58 Q10 30 30 12 Q50 30 50 58 Z" fill="#0d1f26" stroke="#2ef2c0" stroke-width="1.5"/><ellipse cx="30" cy="38" rx="11" ry="13" fill="#04090c"/>`;
@@ -96,16 +102,36 @@ const AOI_FACES = (() => {
   return {
     normal: head + AOI_EYES + `<path d="M27 44h6" stroke="#2ef2c0" stroke-width="1.5"/>`,
     happy: head + `<path d="M21 37l3.5-4 3.5 4M31 37l3.5-4 3.5 4" stroke="#ffd23f" stroke-width="2" fill="none"/><path d="M25 42q5 5 10 0" stroke="#2ef2c0" stroke-width="1.8" fill="none"/><circle cx="21" cy="41" r="2" fill="#ff7087" opacity=".7"/><circle cx="39" cy="41" r="2" fill="#ff7087" opacity=".7"/>`,
-    alert: head + `<rect x="22" y="32" width="6" height="6" fill="#ff3b5c"/><rect x="32" y="32" width="6" height="6" fill="#ff3b5c"/><ellipse cx="30" cy="45" rx="2.5" ry="2" fill="#2ef2c0"/><path d="M50 6v10M50 20v2" stroke="#ffd23f" stroke-width="3"/>`
+    alert: head + `<rect x="22" y="32" width="6" height="6" fill="#ff3b5c"/><rect x="32" y="32" width="6" height="6" fill="#ff3b5c"/><ellipse cx="30" cy="45" rx="2.5" ry="2" fill="#2ef2c0"/><path d="M50 6v10M50 20v2" stroke="#ffd23f" stroke-width="3"/>`,
+    watch: head + `<g class="eyes"><rect x="21" y="34" width="6" height="4" fill="#2ef2c0"/><rect x="31" y="34" width="6" height="4" fill="#2ef2c0"/></g><path d="M27 44h6" stroke="#2ef2c0" stroke-width="1.5"/>`,
+    wow: head + `<path d="M24 31l1.5 3.5 3.5.5-2.6 2.4.7 3.6-3.1-1.8-3.1 1.8.7-3.6-2.6-2.4 3.5-.5zM36 31l1.5 3.5 3.5.5-2.6 2.4.7 3.6-3.1-1.8-3.1 1.8.7-3.6-2.6-2.4 3.5-.5z" fill="#ffd23f"/><ellipse cx="30" cy="45" rx="3.5" ry="2.5" fill="#2ef2c0"/>`
   };
 })();
-const aoiMood = t => /止めた|ナイス|追い出|発動|覚えた|おしまい|できた|完了/.test(t) ? "happy" : /来る|来た|ねらわれ|入られ|もれ|漏れ|うまく止められ/.test(t) ? "alert" : "normal";
+const aoiMood = t => V2.aoiAnim && /発動|必殺技/.test(t) ? "wow" : V2.aoiAnim && /見てて/.test(t) ? "watch" : /止めた|ナイス|追い出|発動|覚えた|おしまい|できた|完了/.test(t) ? "happy" : /来る|来た|ねらわれ|入られ|もれ|漏れ|うまく止められ/.test(t) ? "alert" : "normal";
 function aoiFace(text) {
   if (!V2.aoiStyle) return;
   const m = aoiMood(text), f = document.querySelector("#tut .face svg");
+  if (V2.aoiAnim) aoiFx(m);
   if (!f || f.dataset.mood === m) return;
   f.dataset.mood = m; f.innerHTML = AOI_FACES[m];
-  if (f.animate && !reduceMotion()) f.animate([{ transform: "translateY(0)" }, { transform: "translateY(-6px)" }, { transform: "translateY(0)" }], { duration: 300 });
+  if (!V2.aoiAnim && f.animate && !reduceMotion()) f.animate([{ transform: "translateY(0)" }, { transform: "translateY(-6px)" }, { transform: "translateY(0)" }], { duration: 300 });
+}
+// セリフごとの動きとエフェクト（rules.v2.aoiAnim）：吹き出しに気分を付けて、CSSのアニメーションを最初から流し直す
+const FX_BITS = { happy: ["✦", "✧", "♪", "✦", "✧"], alert: ["!"], wow: ["★", "✦", "★", "✦", "★", "✦"], watch: [], normal: [] };
+function aoiFx(m) {
+  const box = document.querySelector("#tut .tutbox"); if (!box) return;
+  box.dataset.mood = m;
+  box.classList.remove("fx"); void box.offsetWidth; box.classList.add("fx");
+  const face = box.querySelector(".face");
+  if (!face || reduceMotion()) return;
+  face.querySelectorAll(".bit").forEach(b => b.remove());
+  FX_BITS[m].forEach((c, k, a) => {
+    const b = document.createElement("span"); b.className = "bit"; b.textContent = c;
+    const ang = (k / a.length) * Math.PI * 2 - Math.PI / 2, r = m === "alert" ? 0 : 46;
+    b.style.setProperty("--dx", Math.round(Math.cos(ang) * r) + "px"); b.style.setProperty("--dy", Math.round(Math.sin(ang) * r - (m === "alert" ? 40 : 0)) + "px");
+    b.style.animationDelay = k * 40 + "ms";
+    face.append(b); setTimeout(() => b.remove(), 1100);
+  });
 }
 
 // 本編は各WAVEの待ち行列から、受け持てる分だけ予兆に移す。
@@ -271,6 +297,7 @@ function renderMission() {
 // opts: 練習のあとに本番を始めるとき（練習で会った敵と試した守りを渡す。飛ばしたときは {}）
 function newStage(idx, opts) {
   brief = null;
+  if ($("says")) $("says").replaceChildren(); // 前のステージの「ひとこと」を残さない
   const real = D.stages[idx], keys = drillKeys(idx);
   const drill = !opts && !real.tutorial && (keys.length > 0 || drillUlts(idx).length > 0) && (CFG.tutorial === "always" || !drilled.has(real.id));
   const st = drill ? { ...real, name: (isTutShop(idx) ? "チュートリアル：" : "練習：") + real.place, tutorial: true, drill: true, time: 9999, spawns: [], crackEvery: 0, boss: null } : real;
@@ -304,11 +331,15 @@ function newStage(idx, opts) {
   $("title").hidden = true; $("game").hidden = false;
   showTut();
   drawMap(); renderSide();
-  if (!st.tutorial && !(opts && opts.noBrief)) stageBriefing(idx); // チュートリアルのすぐあとは、説明を出さずにそのまま本番スタート
+  if (V2.startCard && !st.tutorial) startCard(idx, !!(opts && opts.noBrief)); // 体験と本番の区切り。ボタンを押すまで時間は止まる
+  else if (V2.oneThing && V2.softTips && !st.tutorial) aoiBrief(idx); // 説明画面は出さず、遊びながら先輩AOIが短くしゃべる
+  else if (!st.tutorial && !(opts && opts.noBrief)) stageBriefing(idx); // チュートリアルのすぐあとは、説明を出さずにそのまま本番スタート
 }
 
 // ステージ前の練習：そのステージで新しく使える守りを、ゲームの中で一回ずつ試す（D.drills）
-const drilled = new Set(store.get("waveDrills", []));
+// rules.v2.tutorialFirst：新しい形の記録は別のキー（waveTry）に残す。前の形で遊んだ記録は引き継がず、全員がステージ1から一度チュートリアルを体験する
+const DRILL_KEY = V2.tutorialFirst ? "waveTry" : "waveDrills";
+const drilled = new Set(store.get(DRILL_KEY, []));
 // そのステージで新しく覚醒できるようになる必殺技（練習で一度押してみる）
 // data.js の rules.drillUlts を false にすると、必殺技の練習をやめて前の形（守りの練習だけ）に戻る
 const drillUlts = idx => R.drillUlts === false ? [] : (D.stages[idx].ults || []).filter(u => D.ultimates[u] && ultSrc(u));
@@ -351,17 +382,22 @@ function buildTry(idx, keys) {
   const st = D.stages[idx], ults = drillUlts(idx), steps = [];
   const names = keys.map(k => k === "verify" ? "「別の方法で確かめる」" : `「${drillName(k)}」`).concat(ults.map(u => `必殺技「${sk(D.ultimates[u])}」`));
   const tut = isTutShop(idx);
-  steps.push({ wait: "pages", pages: [`<h4>${tut ? "チュートリアル" : "ためしステージ"}</h4><h3>${esc(st.place)}</h3><p>${tut ? "ようこそ、見習いホワイトハッカーさん。先輩のアオイだよ。守りのコマンドを1つずつ体験しよう。終わったら、そのまま本番だ！" : "新しい守りを、本番の前にさわってみよう。"}</p>
+  // rules.v2.oneThing：最初の説明画面は出さず、先輩AOIのひとことで始めて、すぐさわる
+  if (V2.oneThing) steps.push({ wait: "auto", sec: 3, text: tut ? "ようこそ！先輩のアオイだよ。守りのコマンドを1つずつ、さわって覚えよう！" : "新しい守りが使えるようになったよ。本番の前に、さわってみよう！" });
+  else steps.push({ wait: "pages", pages: [`<h4>${tut ? "チュートリアル" : "ためしステージ"}</h4><h3>${esc(st.place)}</h3><p>${tut ? "ようこそ、見習いホワイトハッカーさん。先輩のアオイだよ。守りのコマンドを1つずつ体験しよう。終わったら、そのまま本番だ！" : "新しい守りを、本番の前にさわってみよう。"}</p>
     <p class="term">${names.map(esc).join("　")}</p><p><small>ここでは負けない。維持費もクールタイムもない。</small></p>`],
     lastRow: `<button class="ok" id="dGo">ためしてみる</button><button id="dSkip" ${drilled.has(st.id) ? "" : "hidden"}>飛ばして本番へ</button>` });
   keys.forEach(k => {
     const d = D.drills[k], e = D.enemies[d.enemy || d.boss], name = drillName(k);
     if (k === "verify") {
-      steps.push({ setup: k, wait: "block", text: `「${e.name}」の電話が来る！カードの「別の方法で確かめる」を押そう。` });
+      steps.push(V2.aoiDo ? { setup: k, wait: "block", text: `「${e.name}」の電話が来る！`, do: "カードの「別の方法で確かめる」を押す" }
+        : { setup: k, wait: "block", text: `「${e.name}」の電話が来る！カードの「別の方法で確かめる」を押そう。` });
     } else {
       const where = d.place ? `「${st.nodes.find(x => x.id === d.place).name}」へ！` : "ボタンを押すだけ！";
-      steps.push({ setup: k, wait: "place:" + k, only: [k], at: d.place, text: `「${e.name}」が来る！「${name}」を${d.place ? where : "使おう。" + where}` });
-      if (!d.noBlock) steps.push({ wait: "block", text: "時間が動くよ。見てて！" });
+      const pl = d.place && st.nodes.find(x => x.id === d.place).name;
+      steps.push(V2.aoiDo ? { setup: k, wait: "place:" + k, only: [k], at: d.place, text: `「${e.name}」が来る！`, do: pl ? `「${name}」を「${pl}」に置く` : `「${name}」を押す` }
+        : { setup: k, wait: "place:" + k, only: [k], at: d.place, text: `「${e.name}」が来る！「${name}」を${d.place ? where : "使おう。" + where}` });
+      if (!d.noBlock) steps.push({ wait: "block", text: V2.aoiDo ? "見てて！" : "時間が動くよ。見てて！" });
     }
     steps.push({ wait: "auto", sec: 3, text: (d.noBlock ? "" : "止めた！") + firstLine(d.after) });
     // 2回目：案内なしで、自分で予兆を見て守る（止められなかったら、もう一度）
@@ -369,15 +405,21 @@ function buildTry(idx, keys) {
   });
   ults.forEach(u => {
     const U = D.ultimates[u], src = ultSrc(u);
-    steps.push({ ult: src, wait: "ult:" + src, text: `新しい必殺技「${sk(U)}」！右の必殺技ボタンを押してみて。` });
+    steps.push(V2.aoiDo ? { ult: src, wait: "ult:" + src, text: `新しい必殺技「${sk(U)}」！`, do: "右の必殺技ボタンを押す" }
+      : { ult: src, wait: "ult:" + src, text: `新しい必殺技「${sk(U)}」！右の必殺技ボタンを押してみて。` });
     steps.push({ wait: "auto", sec: 3.5, text: `発動！${firstLine(U.desc)}` });
   });
   const all = [...new Set(st.waves.flat().concat(st.boss ? [st.boss] : []))];
+  if (V2.oneThing) { // まとめの画面は出さず、ひとことのあと、そのまま本番スタート（対応表は「守りの対応表」でいつでも見られる）
+    steps.push({ wait: "auto", sec: 3, end: true, text: tut ? "チュートリアル完了！ ここから本番。予兆が出たら、今の守りで止めよう！" : "ばっちり！ ここから本番だよ。" });
+    return steps;
+  }
   if (tut || V2.tryOnce) { // 体験の完了：覚えた守りと本番の目標を1枚で見せて、そのまま本番スタート
     steps.push({ wait: "pages", pages: [`<h4>${tut ? "チュートリアル完了" : "体験おわり"}</h4><h3>${tut ? "守りのコマンドを覚えた！" : "この予兆なら、この守り"}</h3>
       ${pairsList(keys, tut ? [] : ults, pinchLabel)}
-      ${tut ? "" : `<p class="wave-line">${enemyLine(all)}</p>`}
-      <p class="realhead">次は本番　<small>${esc(st.goal || "")}。制限時間 ${clock(st.time)}。止まらずに敵が来て、負けるとやり直し。</small></p>`],
+      ${V2.oneThing ? `<p class="realhead">次は本番　<small>制限時間 ${clock(st.time)}</small></p>${more((tut ? "" : `<p class="wave-line">${enemyLine(all)}</p>`) + `<p>${esc(st.goal || "")}。本番は止まらずに敵が来て、負けるとやり直し。この表は「守りの対応表」でいつでも見られる。</p>`)}`
+      : `${tut ? "" : `<p class="wave-line">${enemyLine(all)}</p>`}
+      <p class="realhead">次は本番　<small>${esc(st.goal || "")}。制限時間 ${clock(st.time)}。止まらずに敵が来て、負けるとやり直し。</small></p>`}`],
       lastRow: `<button class="ok" id="dGo">本番スタート</button>`, end: true });
     return steps;
   }
@@ -448,7 +490,7 @@ function drillSetup(k) {
 }
 function endDrill(skip) {
   const idx = S.idx, keys = drillKeys(idx);
-  drilled.add(D.stages[idx].id); store.set("waveDrills", [...drilled]);
+  drilled.add(D.stages[idx].id); store.set(DRILL_KEY, [...drilled]);
   $("tut").hidden = true;
   // チュートリアルと、tryOnce の体験のあとは説明を出さずにそのまま本番スタート（ボスの紹介があるステージは説明を出す）
   const noBrief = !skip && (isTutShop(idx) || (V2.drill && V2.tryOnce && !D.stages[idx].boss));
@@ -543,16 +585,17 @@ const saidOnce = new Set(); // ページを開いている間、同じひとこ�
 function say(text, head, more, foe) {
   if (!V2.softTips) return;
   let box = $("says");
-  if (!box) { box = document.createElement("div"); box.id = "says"; box.setAttribute("aria-live", "polite"); document.body.append(box); }
+  if (!box) { box = document.createElement("div"); box.id = "says"; box.setAttribute("aria-live", "polite"); if (V2.aoiLog && $("feed")) $("feed").before(box); else document.body.append(box); }
   // ひとこと自体は押せない（下のマップを押すじゃまをしない）。「くわしく」だけ押せる
   const el = document.createElement("div");
   el.className = "say";
-  el.innerHTML = `<span class="sface">${foe ? foeArt(foe, 44) : V2.aoiStyle ? `<svg viewBox="0 0 60 60" aria-hidden="true">${AOI_FACES[aoiMood(text)]}</svg>` : AOI_FACE}</span><span><b>先輩アオイ</b>${esc(text)}${more ? '<button type="button">くわしく ▶</button>' : ""}</span>`;
+  if (V2.aoiAnim && !foe) el.dataset.mood = aoiMood(text);
+  el.innerHTML = `<span class="sface">${foe ? foeArt(foe, 44) : V2.aoiStyle ? `<svg viewBox="0 0 60 60" aria-hidden="true">${AOI_FACES[aoiMood(text)]}</svg>` : AOI_FACE}</span><span><b>先輩アオイ</b>${V2.bigSay ? esc(text).replace(/「([^」]+)」/g, "<em>$1</em>") : esc(text)}${more ? '<button type="button">くわしく ▶</button>' : ""}</span>`;
   if (more) el.querySelector("button").onclick = () => { el.remove(); memoPage(head || text, more); };
   box.prepend(el);
-  while (box.children.length > 2) box.lastChild.remove();
+  while (box.children.length > (V2.bigSay ? 1 : 2)) box.lastChild.remove();
   pop(el, 0);
-  setTimeout(() => el.remove(), more ? 7000 : 5000);
+  setTimeout(() => el.remove(), more ? 7000 : V2.bigSay ? 6000 : 5000);
 }
 function sayOnce(key, more) {
   if (!V2.softTips || !S || S.over || saidOnce.has(key) || !(D.says && D.says[key])) return;
@@ -566,7 +609,7 @@ function memoPage(head, text) {
 }
 // 先輩のメモ：チュートリアルで省いた説明と、本番の説明をまとめて読める（タイトルと一時停止から）
 function showMemo(ret) {
-  const items = (D.memo || []).concat(Object.values(D.tips || {}), D.budgetTip ? [D.budgetTip] : []);
+  const items = (D.memo || []).concat(Object.values(D.tips || {}), D.budgetTip ? [D.budgetTip] : [], V2.tutorialFirst ? D.stages.filter(x => x.briefing && !x.tutorial).map(x => ({ head: x.place + "のコツ", text: x.briefing })) : []);
   modal(`<h3>先輩のメモ</h3><p><small>遊びながら覚えたことを、ここでいつでも読み返せるよ。</small></p>
     <dl class="memo">${items.map(m => `<dt>${esc(m.head)}</dt><dd>${esc(m.text)}</dd>`).join("")}</dl>
     <div class="row"><button class="ok" id="mBack">もどる</button></div>`);
@@ -637,7 +680,10 @@ function modeBanner(title, sub, real) {
   b.appendChild(el);
   setTimeout(() => el.remove(), reduceMotion() ? 1500 : 2600);
 }
+// 1画面1〜2点（rules.v2.oneThing）：残りの情報は「くわしく」に畳む
+const more = (html, label) => html ? `<details class="more"><summary>${esc(label || "くわしく")}</summary>${html}</details>` : "";
 function stageBriefing(idx) {
+  if (V2.oneThing) return stageBriefing1(idx);
   const st = D.stages[idx];
   const lvN = st.level || 1, lvMax = (R.levels || []).length || 5;
   const pages = [
@@ -659,6 +705,57 @@ function stageBriefing(idx) {
   const nu = (st.ults || []).filter(u => D.ultimates[u]);
   if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>`;
   brief = { pages, i: 0, goLabel:"防衛を始める" };
+  showBrief();
+}
+
+// ステージの始まり（rules.v2.oneThing）：説明画面を出さずに、すぐ遊べる。先輩AOIが「ひとこと」を1つずつ、間をあけて言う
+// ルール（止まらない）は「本番スタート！」の大きな表示が伝える。★の条件はクリア画面、敵は予兆が出たときに紹介する
+// 体験フェーズと本番の区切り（rules.v2.startCard）：文字は最小限。押した瞬間に本番の時間が動き出す
+function startCard(idx, afterTry) {
+  const st = D.stages[idx];
+  brief = { pages: [`<p class="startcard"><small>${afterTry ? "体験おわり！" : esc(st.place)}</small><b>ここから本番</b><span>${esc(st.goal)}　制限時間 ${clock(st.time)}</span></p>`], i: 0,
+    lastRow: `<button class="ok" id="sGo">本番スタート</button>`,
+    bind() { $("sGo").onclick = () => { brief = null; closeModal(); if (V2.oneThing && V2.softTips) aoiBrief(idx, true); }; } };
+  showBrief();
+}
+function aoiBrief(idx, noGoal) {
+  const st = D.stages[idx], lines = [];
+  const later = (sec, fn) => setTimeout(() => { if (S && S.st === st && !S.over) fn(); }, sec * 1000);
+  if (!noGoal) lines.push(() => say(`${st.goal}！ ${clock(st.time)} 守りきれば勝ちだよ。`));
+  if (st.boss && !seenBefore(idx).has(st.boss) && !S.introduced.has(st.boss)) {
+    const e = D.enemies[st.boss];
+    meet(st.boss);
+    newCounters(st, st.boss).forEach(id => S.explained.add(id));
+    lines.push(() => say(`ボスの「${e.name}」が来る！`, e.name, `${e.method}${e.trait ? "　" + e.trait : ""}`, st.boss));
+  }
+  if (st.briefing && !V2.tutorialFirst) { const f = firstLine(st.briefing); lines.push(() => say(f, f, f !== st.briefing ? st.briefing : "")); }
+  lines.forEach((fn, k) => later(2 + k * 6, fn));
+}
+
+// ステージ前（1画面1〜2点）：ステージ名と「目標・制限時間」だけ。ルール・敵・★の条件・危険度・必殺技は「くわしく」へ
+// ステージのコツ（st.briefing）は、始まってすぐ止めない「ひとこと」で出す
+function stageBriefing1(idx) {
+  const st = D.stages[idx];
+  const lvN = st.level || 1, lvMax = (R.levels || []).length || 5;
+  const nu = (st.ults || []).filter(u => D.ultimates[u]);
+  const detail = `<p>情報と業務を残して守り切ればクリア。本番は途中で止まらず、同じ敵も何度でも来る。予兆と侵入は同時に最大${st.cap}件。</p>
+    <div class="wave-line">${enemyLine([...new Set(st.waves.flat().concat(st.boss || []))])}</div>
+    ${st.briefing ? `<p class="term">${esc(st.briefing)}</p>` : ""}
+    <p>★ クリア　★ 情報70以上　★ 流出ゼロ</p>
+    <p>危険度 <b class="term">${"★".repeat(lvN)}${"☆".repeat(Math.max(0, lvMax - lvN))}</b>　<small>${esc(levelOf(st).note || "")}</small></p>
+    ${nu.length ? `<ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>` : ""}`;
+  const pages = [`${V2.modeLabel ? '<p class="realhead">ここから本番</p>' : ""}<h3>${esc(st.name)}</h3>
+    <p class="term">${esc(st.goal)}　制限時間 ${clock(st.time)}</p>${more(detail, "くわしく（ルール・敵・★の条件）")}`];
+  // ボスは最初から効いてくるので、始める前に1枚だけ紹介する（顔と手口のひとことだけ）
+  if (st.boss && !seenBefore(idx).has(st.boss) && !S.introduced.has(st.boss)) {
+    const e = D.enemies[st.boss];
+    meet(st.boss);
+    const acts = newCounters(st, st.boss).filter(id => !S.explained.has(id));
+    pages.push(`<h4>ボス登場</h4>${foeIntro(st.boss, 140)}
+      ${more(`<p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>${acts.map(id => `<p><b>${esc(sk(ACT[id]))}</b>　${esc(ACT[id].desc)}</p>`).join("")}`, "くわしく（手口と効く守り）")}`);
+    acts.forEach(id => S.explained.add(id));
+  }
+  brief = { pages, i: 0, goLabel: "防衛を始める", done: () => { if (st.briefing) setTimeout(() => say(st.briefing), 1500); } };
   showBrief();
 }
 
@@ -720,7 +817,7 @@ function briefNext() {
   else if (brief.lastRow) { const b = $("mbox").querySelector(".row button.ok"); if (b) b.click(); }
   else { const d = brief.done; brief = null; closeModal(); if (d) d(); }
 }
-$("mbox").addEventListener("click", ev => { if (brief && !ev.target.closest("button")) briefNext(); });
+$("mbox").addEventListener("click", ev => { if (brief && !ev.target.closest("button, details, a")) briefNext(); });
 
 const node = id => S.st.nodes.find(n => n.id === id);
 const has = (nid, a) => (S.placed[nid] || []).includes(a);
@@ -1039,7 +1136,7 @@ function gameOver() {
   const aiTip = aiAdvice(S.info <= 0 ? "info" : "work", lastLeak && lastLeak.key);
   modal(`<h3>GAME OVER</h3><p>${esc(why)}　（${clock(S.t)} まで耐えた）</p>
     ${aiTip ? `<div class="ai-advice" title="Adaption（AutoScientist）で学習したAIが書いた文"><b>アオイ先輩のひとこと<span>AI</span></b>${aiShort(aiTip)}</div>` : ""}
-    <div class="town"><b>その後の町</b><br>${esc(S.st.town.big)}</div>
+    ${V2.oneThing ? more(`<div class="town">${esc(S.st.town.big)}</div>`, "その後の町") : `<div class="town"><b>その後の町</b><br>${esc(S.st.town.big)}</div>`}
     <div class="row"><button class="ok" id="mR">やり直す</button><button id="mT">タイトルへ</button></div>`);
   $("mR").onclick = () => newStage(S.idx);
   $("mT").onclick = showTitle;
@@ -1141,14 +1238,16 @@ function finish() {
   if (isBest) { best[st.id] = { score: sc.total, rank: sc.rank.id }; store.set("best", best); }
   const pages = [
     `<h3>${esc(st.name)} CLEAR</h3><p>${st.tutorial ? "パン屋を守り切った！" : "★".repeat(earned)+"☆".repeat(3-earned)+"　"+clock(st.time)+" 守り切った"}</p>
-     ${!st.tutorial ? '<p class="term">クリア ✓　情報70以上 '+(S.info>=70?'✓':'―')+'　流出ゼロ '+(S.leaked?'―':'✓')+'</p>' : ''}
+     ${!st.tutorial && !V2.oneThing ? '<p class="term">クリア ✓　情報70以上 '+(S.info>=70?'✓':'―')+'　流出ゼロ '+(S.leaked?'―':'✓')+'</p>' : ''}
      ${st.mid ? '<p>' + (S.midHits >= 3 ? 'ヒトジチ撃破！' : 'ヒトジチから守り切った！') + '　必殺技「バックアップ・リザレクション」（バックアップ復旧）を解放。</p>' : ''}
      ${st.boss ? '<div class="town"><b>' + (S.bossHp === 0 ? 'ミラージュ撃破' : 'ミラージュから町を守り切った') + '　全7ステージクリア！</b><p>町の明かりが戻った。声を確かめ、情報を守る習慣が、ミナトハラに根づいた。</p></div>' : ''}
      <div class="rankbox rank-${sc.rank.id}"><b class="rank">${sc.rank.id}</b><div><span class="rname">${esc(sc.rank.name)}</span>
        <span class="rscore">SCORE <b data-score="${sc.total}">${sc.total.toLocaleString()}</b> / 10,000</span>
        ${isBest && prev ? `<span class="rbest">自己ベスト更新！（前回 ${prev.score.toLocaleString()}・${prev.rank}）</span>` : prev ? `<span class="rprev">自己ベスト ${prev.score.toLocaleString()}・${prev.rank}</span>` : ""}</div></div>
-     <p class="rtext">${esc(sc.rank.text)}</p>
-     <ul class="rparts">${sc.parts.map(p => `<li><b>${esc(p.label)}</b><span>${p.v.toLocaleString()} / ${p.max.toLocaleString()}</span></li>`).join("")}</ul>`,
+     ${(() => { const parts = `<ul class="rparts">${sc.parts.map(p => `<li><b>${esc(p.label)}</b><span>${p.v.toLocaleString()} / ${p.max.toLocaleString()}</span></li>`).join("")}</ul>`;
+       return V2.oneThing ? more((!st.tutorial ? '<p class="term">クリア ✓　情報70以上 '+(S.info>=70?'✓':'―')+'　流出ゼロ '+(S.leaked?'―':'✓')+'</p>' : '') + `<p class="rtext">${esc(sc.rank.text)}</p>` + parts, "くわしく（★の条件・スコアの内訳）")
+         : `<p class="rtext">${esc(sc.rank.text)}</p>
+     ${parts}`; })()}`,
     `<h4>このステージの記録</h4>
      <ul><li>止めた・追い出した：<b>${nBlock}</b>回</li><li>漏れた：<b>${nLeak}</b>回（情報 -${S.leaked}）</li><li>残りの業務ゲージ：<b>${Math.max(0, Math.round(S.work))}</b></li>
      <li>維持費に使った予算：<b>${S.feePaid}</b>${S.dropped ? `（払えずに外れた守り ${S.dropped}）` : ""}</li>
@@ -1289,13 +1388,14 @@ function showTut() {
     showBrief(); return;
   }
   box.hidden = false; typeText($("tutText"), (S.retried === S.tut ? "うまく止められなかった。もう一度！ " : "") + t.text);
+  { const d = $("tutDo"); if (d) { d.hidden = !(V2.aoiDo && t.do); if (!d.hidden) { d.innerHTML = `<i>やること</i>${esc(t.do).replace(/「([^」]+)」/g, '<em>$1</em>')}`; d.classList.remove("go"); void d.offsetWidth; d.classList.add("go"); } } }
   aoiFace((S.retried === S.tut ? "うまく止められなかった。" : "") + t.text);
   pop(box.querySelector(".tutbox"), 0);
   $("tutNext").hidden = t.wait !== "next";
   clearTimeout(showTut.auto);
   if (t.wait === "auto") { // 数秒たつか、タップで次へ（ゲームは止まったまま）
     const s0 = S, at = S.tut;
-    showTut.auto = setTimeout(() => { if (S === s0 && S.tut === at && !S.over && $("modal").hidden) { typeSkip(); S.tut++; showTut(); } }, (t.sec || 3) * 1000);
+    showTut.auto = setTimeout(() => { if (S === s0 && S.tut === at && !S.over && $("modal").hidden) { typeSkip(); if (t.end) return endDrill(false); S.tut++; showTut(); } }, (t.sec || 3) * 1000);
   }
   $("tutNext").textContent = S.tut === script().length - 1 ? "はじめる" : "次へ";
   if (t.focus && $(t.focus)) $(t.focus).classList.add("focus");
@@ -1303,6 +1403,7 @@ function showTut() {
 function tutAdvance() {
   if (typeSkip()) return;
   const t = curTut();
+  if (t && t.end && t.wait === "auto") { clearTimeout(showTut.auto); return endDrill(false); }
   if (t && (t.wait === "next" || t.wait === "auto")) { S.tut++; showTut(); }
 }
 $("tutNext").onclick = ev => { ev.stopPropagation(); tutAdvance(); };
@@ -1732,7 +1833,7 @@ $("reqs").addEventListener("click", ev => { const b = ev.target.closest("button[
 $("pause").onclick = pauseMenu;
 document.addEventListener("keydown", ev => {
   const next = ev.key === "Enter" || ev.key === " " || ev.key === "ArrowRight";
-  if (brief && !$("modal").hidden && (next || ev.key === "ArrowLeft")) {
+  if (brief && !$("modal").hidden && !(document.activeElement && document.activeElement.tagName === "SUMMARY") && (next || ev.key === "ArrowLeft")) {
     ev.preventDefault();
     if (ev.key === "ArrowLeft") { if (brief.i > 0) { brief.i--; showBrief(); } } else briefNext();
     return;
@@ -1795,7 +1896,7 @@ function settings(ret) {
   <p style="margin-top:12px"><button id="mReplay">チュートリアルと練習をもう一度見る</button><br><small id="mReplayNote">練習は、はじめてのステージでだけ出ます（このブラウザに記録）。押すと記録を消し、次の「はじめる」からチュートリアル、各ステージの前に練習がまた出ます。</small></p>
   <div class="row"><button class="ok" id="mBack">決定</button></div>`);
   $("mReplay").onclick = () => {
-    drilled.clear(); store.set("drilled", []); store.set("waveDrills", []); store.set("replayTutorial", true);
+    drilled.clear(); store.set("drilled", []); store.set("waveDrills", []); store.set("waveTry", []); store.set("replayTutorial", true);
     $("mReplayNote").textContent = "記録を消しました。次の「はじめる」はチュートリアルから始まり、各ステージの前に練習が出ます。";
   };
   $("setForm").onchange = ev => {

@@ -747,3 +747,80 @@ button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
 .aoi2 .tutbox button{background:#06231b;color:#f4fffb}
 .aoi2 #says .say{font-family:"DotGothic16","Noto Sans JP",sans-serif}
 .aoi2 #says .sface svg{border-radius:50%}
+
+/* ===== 1画面1〜2点（rules.v2.oneThing）：残りは「くわしく」に畳む ===== */
+details.more{margin:14px 0 4px;border-top:1px dashed rgba(46,242,192,.25);padding-top:8px}
+details.more>summary{cursor:pointer;color:var(--lock);font-size:14px;opacity:.85;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"▶ ";font-size:11px}
+details.more[open]>summary::before{content:"▼ "}
+details.more>*:not(summary){font-size:14px}
+
+/* ===== やること（rules.v2.aoiDo）：今すること1行を、吹き出しの中で一番目立たせる ===== */
+#tutDo{display:block;position:relative;margin:2px 0 8px;padding:8px 36px 8px 14px;border-radius:12px;background:#ffd23f;color:#1a1200;font:800 20px/1.35 "Noto Sans JP",sans-serif;box-shadow:0 0 0 3px #1a1200 inset,0 0 22px #ffd23f88}
+#tutDo i{display:inline-block;vertical-align:3px;margin-right:10px;font-style:normal;font-size:12px;letter-spacing:.1em;padding:2px 8px;border-radius:999px;background:#1a1200;color:#ffd23f;white-space:nowrap}
+#tutDo em{font-style:normal;margin:0 2px;text-decoration:underline 3px #ff3b5c;text-underline-offset:4px}
+#tutDo::after{content:"▶";position:absolute;right:12px;top:50%;margin-top:-.7em;animation:doNudge .8s ease-in-out infinite}
+#tutDo.go{animation:doIn .35s cubic-bezier(.2,1.6,.4,1),doPulse 1.6s .4s ease-in-out infinite}
+@keyframes doIn{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes doPulse{50%{box-shadow:0 0 0 3px #1a1200 inset,0 0 34px #ffd23fcc}}
+@keyframes doNudge{50%{transform:translateX(4px)}}
+@media (max-width:760px){#tutDo{font-size:16px;padding:6px 10px}}
+
+/* ===== 先輩AOIの動き（rules.v2.aoiAnim）：セリフの気分ごとに、顔と吹き出しが動く ===== */
+.tutbox .face{position:relative}
+.tutbox[data-mood] .face svg{animation:aoiIdle 2.4s ease-in-out infinite}
+@keyframes aoiIdle{50%{transform:translateY(-3px)}}
+.tutbox.fx[data-mood=happy] .face svg{animation:aoiHop .5s cubic-bezier(.3,1.8,.5,1) 2,aoiIdle 2.4s 1s ease-in-out infinite}
+.tutbox.fx[data-mood=alert]>div:last-child{animation:aoiShake .45s ease-in-out}
+.tutbox.fx[data-mood=alert] .face svg{animation:aoiJolt .3s ease-out}
+.aoi2 .tutbox[data-mood=alert]>div:last-child{border-color:#ff3b5c;box-shadow:0 0 30px #ff3b5c55}
+.aoi2 .tutbox[data-mood=alert]>div:last-child::before{border-right-color:#ff3b5c}
+.tutbox[data-mood=watch] .face .eyes{animation:aoiLook 1.6s ease-in-out infinite}
+.tutbox.fx[data-mood=wow]>div:last-child{animation:aoiZoom .5s cubic-bezier(.2,1.6,.4,1)}
+.aoi2 .tutbox[data-mood=wow]>div:last-child{border-color:#ffd23f;box-shadow:0 0 40px #ffd23f88}
+.aoi2 .tutbox[data-mood=wow]>div:last-child::before{border-right-color:#ffd23f}
+.tutbox[data-mood=wow] .face svg{animation:aoiSpin .6s ease-out,aoiIdle 2.4s .6s ease-in-out infinite}
+.tutbox .face .bit{position:absolute;left:50%;top:50%;font:900 18px sans-serif;color:#ffd23f;text-shadow:0 0 8px #ffd23f;pointer-events:none;transform:translate(-50%,-50%);animation:aoiBit .9s ease-out forwards}
+.tutbox[data-mood=alert] .face .bit{color:#ff3b5c;font-size:30px;text-shadow:0 0 10px #ff3b5c;animation:aoiBang .9s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes aoiHop{40%{transform:translateY(-12px) rotate(-6deg)}}
+@keyframes aoiShake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+@keyframes aoiJolt{30%{transform:scale(1.15)}}
+@keyframes aoiLook{0%,20%{transform:translateX(-2px)}50%,70%{transform:translateX(3px)}100%{transform:translateX(-2px)}}
+@keyframes aoiZoom{from{transform:scale(.85)}60%{transform:scale(1.06)}to{transform:none}}
+@keyframes aoiSpin{from{transform:rotate(-20deg) scale(.8)}to{transform:none}}
+@keyframes aoiBit{from{opacity:1;transform:translate(-50%,-50%) scale(.4)}to{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.3)}}
+@keyframes aoiBang{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}30%{opacity:1;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.4)}80%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1)}}
+#says .say[data-mood=alert]{animation:aoiShake .45s ease-in-out;border-color:#ff3b5c}
+#says .say[data-mood=happy] .sface svg,#says .say[data-mood=wow] .sface svg{animation:aoiHop .5s cubic-bezier(.3,1.8,.5,1) 2}
+@media (prefers-reduced-motion:reduce){.tutbox *,.tutbox,#tutDo,#tutDo::after,#says .say{animation:none!important}}
+
+/* ===== 体験と本番の区切り（rules.v2.startCard） ===== */
+.startcard{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:18px 0 6px}
+.startcard small{font:800 18px var(--mono);letter-spacing:.12em;color:var(--lock)}
+.startcard b{font-size:clamp(40px,8vw,64px);line-height:1.1;color:#fff;text-shadow:0 0 24px #ff3b5c99,3px 3px 0 #ff3b5c55}
+.startcard span{font-size:20px;color:var(--gold);font-weight:700}
+.modal .row #sGo{font-size:24px;padding:14px 36px;min-height:56px}
+
+/* ===== 大きなひとこと（rules.v2.bigSay）：1つずつ、大きな吹き出しで ===== */
+.bigsay #says{right:auto;left:max(40px,2.5vw);max-width:min(560px,calc(100vw - 32px));width:max-content;bottom:44px}
+.bigsay .tut:not([hidden])~#says{bottom:190px}
+.bigsay #says .say{grid-template-columns:64px 1fr;gap:14px;padding:14px 18px;background:#f4fffb;color:#06231b;border:3px solid var(--lock);border-radius:16px;font-size:24px;font-weight:700;line-height:1.4;box-shadow:0 0 30px #2ef2c066,0 6px 24px #000a;opacity:1}
+.bigsay #says .say b{font:800 12px var(--mono);color:#04130e;background:var(--lock);display:block;width:max-content;padding:1px 10px;border-radius:999px;margin-bottom:4px}
+.bigsay #says .say em{font-style:normal;color:#c2410c;background:linear-gradient(transparent 60%,#ffd23f88 60%)}
+.bigsay #says .sface svg,.bigsay #says .sface img{width:64px;height:64px;border-radius:50%;border:3px solid var(--lock);background:#04090c}
+.bigsay #says .say button{color:#06231b;border-color:#06231b;font-size:14px;min-height:36px;margin-top:6px}
+.bigsay #says .say[data-mood=alert]{border-color:#ff3b5c;box-shadow:0 0 30px #ff3b5c66,0 6px 24px #000a}
+@media(max-width:900px){.bigsay #says{left:8px;right:8px;width:auto;max-width:none;bottom:calc(var(--abar,202px) + 8px)}.bigsay #says .say{font-size:19px;grid-template-columns:48px 1fr;padding:10px 12px}.bigsay #says .sface svg,.bigsay #says .sface img{width:48px;height:48px}}
+
+/* ===== 左下のログ欄を先輩AOIの場所に（rules.v2.aoiLog）：マップにかぶらない。スマホは画面下に固定のまま ===== */
+.aoilog .feed{display:none}
+@media(min-width:901px){
+.aoilog .tut{position:static;bottom:auto;left:auto;right:auto;padding:6px 0 0;pointer-events:auto;z-index:auto;flex:none}
+.aoilog .tutbox{max-width:none;max-height:none;overflow:visible}
+.aoilog #says{position:static;left:auto;right:auto;bottom:auto;transform:none;width:auto;max-width:none;flex:none;display:flex;flex-direction:column;justify-content:center;min-height:84px;margin:6px 0 0}
+.aoilog #says .say{pointer-events:auto;box-shadow:0 0 18px #2ef2c044}
+.aoilog #says .say b{display:inline-block!important;margin:0 10px 0 0!important}
+.aoilog .game:not([data-mode=real]) #says{display:none}
+.aoilog #says:empty::before{content:"先輩AOI　見守ってるよ";align-self:flex-start;padding:8px 14px;border:2px dashed #2ef2c055;border-radius:999px;color:#2ef2c0aa;font:700 14px var(--mono)}
+}
