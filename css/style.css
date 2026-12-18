@@ -858,3 +858,89 @@ details.more>*:not(summary){font-size:14px}
 @keyframes uCalm{0%{opacity:0}20%,80%{opacity:1}100%{opacity:0}}
 @keyframes uShake{10%,90%{transform:translate(-2px,1px)}20%,80%{transform:translate(4px,-3px)}30%,50%,70%{transform:translate(-8px,4px)}40%,60%{transform:translate(8px,-4px)}}
 @media(max-width:900px){.ushow .u-title b{padding:4px 16px}}
+
+/* 画面の高さに応じて操作領域を確保 */
+.menu button, #menuSongToggle, .game button, .mbox button, #tutNext,
+.game .side .guide-head #openGuide, body #says .say button {
+  min-height:44px;
+  min-width:44px;
+}
+.menu button, .mbox button, .guide-head button {overflow-wrap:anywhere}
+.mbox {max-height:calc(100dvh - 32px)}
+.game #ults, .game #actions {gap:6px}
+@media(min-width:901px){
+  .game .play {grid-template-columns:minmax(0,1fr) clamp(316px,33vw,420px)}
+  .game .side {overflow-y:auto;scroll-padding-block:8px}
+  .game .side>.card.alerts {min-height:clamp(110px,22dvh,200px)}
+  .game .side #ultCard {flex:none;min-height:108px;max-height:clamp(144px,26dvh,290px)}
+  .game #actions {grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}
+  .game #actions button {min-height:64px}
+}
+@media(min-width:901px) and (max-height:650px){
+  .game:not([hidden]) {height:auto;min-height:100dvh;overflow:visible}
+  .game .play {grid-template-rows:auto;align-items:start;padding:8px}
+  .game .board {min-height:460px;overflow:visible}
+  .game .side {position:sticky;top:84px;max-height:calc(100dvh - 92px)}
+}
+@media(max-width:900px){
+  :root {--control-height:244px}
+  .game {--abar:calc(var(--control-height) + env(safe-area-inset-bottom,0px))}
+  .game .side>.card:has(#actions) {padding:5px 8px calc(5px + env(safe-area-inset-bottom,0px))}
+  .game #actions {
+    grid-auto-columns:minmax(146px,1fr);
+    grid-template-rows:repeat(2,78px);
+    scroll-snap-type:x proximity;
+    padding-bottom:3px;
+  }
+  .game #actions button {scroll-snap-align:start}
+  .game #ults {display:grid; grid-template-columns:repeat(auto-fit,minmax(142px,1fr))}
+  .tut {bottom:calc(var(--control-height) + env(safe-area-inset-bottom,0px))}
+  .game .play {padding-bottom:calc(var(--abar) + 20px)}
+  .game .side {overflow:visible}
+  .game .side>.card:has(#actions) .guide-head {margin:0 0 3px}
+}
+@media(max-width:900px) and (max-height:700px){
+  :root {--control-height:160px}
+  .game #actions {grid-template-rows:78px}
+  .game #hud {position:static}
+  .game .side>.card:has(#actions) {padding-top:3px}
+  .game .play {scroll-margin-bottom:var(--abar)}
+  .game.explaining .play {padding-bottom:calc(var(--abar) + 30dvh)}
+  .modal {padding:6px}
+  .mbox {padding:0 12px 12px;max-height:calc(100dvh - 12px)}
+}
+@media(max-width:480px){
+  .title {padding:16px 12px}
+  .menu {gap:8px}
+  .mbox .row button {flex:1 1 110px}
+  .tut .tutbox {grid-template-columns:1fr}
+  .tut .face {display:none}
+}
+
+@media(max-width:900px){
+  .game .map-area {scroll-margin-block:8px calc(var(--abar) + 8px)}
+  .game #actions {scroll-padding-inline:4px}
+  .game #ults button {padding:8px}
+  .game .side>.card:has(#actions) .guide-head {min-width:0}
+  #says {--abar:var(--control-height)}
+}
+@media(min-width:520px) and (max-width:900px) and (max-height:500px){
+  :root {--control-height:110px}
+  .game .side>.card:has(#actions) {
+    display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;gap:6px;
+  }
+  .game #openGuide {width:100%;padding:6px;min-height:64px}
+  .game .map-area #map {height:clamp(155px,calc(100dvh - 128px),340px)}
+  .game #hud {grid-template-columns:44px 1fr 100px 1fr 1fr}
+  .game #hud .stage,.game #hud .g {grid-column:auto}
+  .game #hud .stage {display:grid;gap:0}
+  .game #hud .budget {grid-column:1/-1}
+  .game #hud .stage small {font-size:11px}
+  .game .play {gap:8px}
+  .game #mission,.game #signal {padding:3px 6px;font-size:12px}
+}
+@media(max-width:900px) and (max-height:500px){
+  .game .play {padding-bottom:calc(var(--abar) + 32dvh)}
+  .game .map-area {scroll-margin-top:4px}
+  .game #reqs:not(:empty){max-height:42dvh;overflow:auto}
+}
