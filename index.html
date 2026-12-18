@@ -463,7 +463,11 @@
   const styleKey = 'leaklock.effectsStyle';
   let retro = true;
   try { retro = localStorage.getItem(styleKey) !== 'digital'; } catch {}
+  const guardSoundKey = 'leaklock.guardSounds';
+  let guardSounds = true;
+  try { guardSounds = localStorage.getItem(guardSoundKey) !== 'off'; } catch {}
   function effect(clear, defense) {
+    if (defense && !guardSounds) return;
     if (!audio || !effectsVolume || document.hidden) return;
     const now = audio.currentTime;
     if (clear && now - lastClear < 0.09) return;
@@ -579,7 +583,19 @@
       enableSound();
       effect(false);
     };
-    field.append(style);
+    const guardLabel = document.createElement('label');
+    guardLabel.style.display = 'block';
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.id = 'guardSounds';
+    toggle.checked = guardSounds;
+    toggle.onchange = e => {
+      e.stopPropagation();
+      guardSounds = toggle.checked;
+      try { localStorage.setItem(guardSoundKey, guardSounds ? 'on' : 'off'); } catch {}
+    };
+    guardLabel.append(toggle, ' 守りの設置音・破壊音');
+    field.append(style, guardLabel);
     form.append(field);
   }).observe(byId('mbox'), {childList:true});
 
