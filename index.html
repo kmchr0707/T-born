@@ -441,7 +441,83 @@
   };
 
   // 描画し直されるマップとは別のSVGに、同じ座標で短い演出を重ねる。
+  let audio, lastClear = -Infinity, effectsVolume = 25;
+  const effectsKey = 'leaklock.effectsVolume';
+  try {
+    const saved = Number(localStorage.getItem(effectsKey) ?? 25);
+    if (Number.isInteger(saved) && saved >= 0 && saved <= 100) effectsVolume = saved;
+  } catch {}
+  function enableSound() {
+    if (!window.AudioContext || !effectsVolume) return;
+    try {
+      audio ??= new AudioContext();
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+    } catch {}
+  }
+  function effect(clear) {
+    if (!audio || !effectsVolume || document.hidden) return;
+    const now = audio.currentTime;
+    if (clear && now - lastClear < 0.09) return;
+    if (clear) lastClear = now;
+    function tone(delay, from, to, duration, level) {
+      const start = now + delay;
+      const osc = audio.createOscillator(), gain = audio.createGain();
+      osc.type = clear ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(from, start);
+      osc.frequency.exponentialRampToValueAtTime(to, start + duration);
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(level * effectsVolume / 100, start + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.00001, start + duration);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(start);
+      osc.stop(start + duration);
+    }
+    if (clear) {
+      tone(0, 1240, 510, 0.12, 0.20);
+      tone(0.045, 830, 165, 0.22, 0.22);
+    } else tone(0, 620, 795, 0.085, 0.13);
+  }
+  // 文字の早送りや戻る操作では鳴らさない
+  let pendingAdvance;
+  function watchAdvance(event) {
+    pendingAdvance?.();
+    if (event.type === 'keydown' && !['Enter',' ','ArrowRight'].includes(event.key)) return;
+    enableSound();
+    const page = byId('modal').hidden ? null : byId('bPage');
+    const state = window.LL_DEBUG.S;
+    const step = state?.tut;
+    if (event.type === 'click' && event.target.closest('#bBack')) return;
+    if (!page && (step == null || step < 0 || byId('tutNext').hidden)) return;
+    const check = () => {
+      if (pendingAdvance !== check) return;
+      pendingAdvance = null;
+      if (page ? page !== byId('bPage') || byId('modal').hidden :
+          state === window.LL_DEBUG.S && state.tut > step) effect(false);
+    };
+    pendingAdvance = check;
+    setTimeout(check, 0);
+  }
+  document.addEventListener('click', watchAdvance, true);
+  document.addEventListener('keydown', watchAdvance, true);
+  new MutationObserver(() => {
+    const form = byId('setForm');
+    if (!form || byId('effectsVolume')) return;
+    const field = document.createElement('fieldset');
+    field.innerHTML = '<legend>効果音量</legend><input id="effectsVolume" aria-label="効果音量" type="range" min="0" max="100"> <output for="effectsVolume"></output>';
+    const slider = field.querySelector('input'), output = field.querySelector('output');
+    slider.value = effectsVolume;
+    output.value = effectsVolume + '%';
+    slider.oninput = () => {
+      effectsVolume = slider.valueAsNumber;
+      output.value = effectsVolume + '%';
+      try { localStorage.setItem(effectsKey, String(effectsVolume)); } catch {}
+    };
+    slider.onchange = e => { e.stopPropagation(); enableSound(); effect(false); };
+    form.append(field);
+  }).observe(byId('mbox'), {childList:true});
+
   function impact(key, node, win) {
+    if (win) effect(true);
     if (!node) return;
     const svg = (name, attributes) => {
       const el = document.createElementNS('http://www.w3.org/2000/svg', name);
