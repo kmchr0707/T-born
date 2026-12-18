@@ -6,7 +6,7 @@
 <title>LEAK/LOCK</title>
 <meta name="claude:search" content="情報漏洩をテーマにしたリアルタイムの防衛ゲーム。黒地のネットワーク図に守りを置き、7ステージで町の施設を守り、ミラージュを倒します。タイトル画面、ステージ選択、設定、チュートリアル付き。ハッカー風のタワーディフェンス型学習ゲーム。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Noto+Sans+JP:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Noto+Sans+JP:wght@400;700&family=DotGothic16&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -85,7 +85,7 @@
 <div class="tut" id="tut" hidden>
   <div class="tutbox">
     <div class="face" aria-hidden="true"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="#04090c" stroke="#2ef2c0"/><path d="M10 58 Q10 30 30 12 Q50 30 50 58 Z" fill="#0d1f26" stroke="#2ef2c0" stroke-width="1.5"/><ellipse cx="30" cy="38" rx="11" ry="13" fill="#04090c"/><rect x="22" y="34" width="6" height="3" fill="#2ef2c0"/><rect x="32" y="34" width="6" height="3" fill="#2ef2c0"/></svg></div>
-    <div><b>AOI // 先輩ホワイトハッカー</b><p id="tutText"></p><button id="tutNext">次へ</button></div>
+    <div><b><span class="aoiname">AOI</span><span class="aoirole"> // 先輩ホワイトハッカー</span></b><p id="tutText"></p><button id="tutNext">次へ</button></div>
   </div>
 </div>
 
@@ -119,6 +119,8 @@
   const data = window.LL_DATA;
   // タイトルで開始地点を明示し、既存のクリア記録は変更しない。
   const stages = data.stages;
+  // rules.v2.tutorialInShop のときは、パン屋の練習ステージをマップや進み具合に出さない
+  const hideTut = !!(data.rules.v2 && data.rules.v2.tutorialInShop);
   const finalIndex = stages.length - 1;
   const stageLabel = i => i === 0 ? 'チュートリアル' : 'ステージ ' + i + ' / ' + finalIndex;
   const shortNames = ['パン屋','ネットショップ','小学校','配送センター','中ボス','病院','町役場','最終決戦'];
@@ -138,12 +140,13 @@
   }
   function nextIndex() {
     const done = progress();
-    return stages.findIndex(st => !done.has(st.id));
+    return stages.findIndex(st => !done.has(st.id) && !(hideTut && st.tutorial));
   }
   function updateTitle() {
     const i = nextIndex();
     const resume = byId('tResume');
-    resume.hidden = i < 1;
+    resume.hidden = i < (hideTut ? 2 : 1);
+    if (hideTut) { const t = byId('tStart'); if (!t.dataset.shop) { t.dataset.shop = '1'; t.replaceChildren('はじめから　町のネットショップ', Object.assign(document.createElement('small'), { textContent: 'チュートリアルから開始・記録は残ります' })); } }
     if (i > 0) {
       resume.dataset.stage = i;
       const place = document.createElement('small');
@@ -157,7 +160,7 @@
     let replay = false;
     try { replay = localStorage.getItem('leaklock.replayTutorial') === 'true'; } catch {}
     if (replay) normalStart();
-    else window.LL_DEBUG.newStage(0);
+    else window.LL_DEBUG.newStage(hideTut ? 1 : 0); // rules.v2.tutorialInShop：チュートリアルはステージ1の最初
   };
   byId('tResume').onclick = () => {
     const i = nextIndex();
@@ -173,6 +176,7 @@
     strip.className = 'journey';
     strip.setAttribute('aria-label',stageLabel(index) + '　' + stages[index].place);
     stages.forEach((st,i) => {
+      if (hideTut && st.tutorial) return;
       const dot = document.createElement('span');
       dot.textContent = i || '練';
       dot.title = st.place;
@@ -188,6 +192,7 @@
     road.classList.add('town-map');
     road.setAttribute('aria-label','ミナトハラのステージマップ');
     stages.forEach((st,i) => {
+      if (hideTut && st.tutorial) return;
       const pin = interactive ? road.querySelector('[data-s="'+i+'"]') : document.createElement('div');
       const done = cleared.has(st.id);
       const status = interactive ? pin.querySelector('strong').textContent : done ? 'クリア' : '';
