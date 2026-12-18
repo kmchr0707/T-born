@@ -31,7 +31,10 @@ window.LL_DATA = {
     // チュートリアル改善（2026-12-18）。項目ごとに false か 0 にすると、その部分だけ前の形に戻る
     v2: {
       tutorial: true,    // チュートリアルを短い新しい台本（tutorialV2）にし、自由に守る時間を長くする（false：前の台本・25秒）
-      bigGuide: true,    // 先輩AOIの吹き出しを大きくする（false：前の大きさ）
+      tutorialInShop: true, // パン屋の練習ステージをなくし、ステージ1（ネットショップ）の最初にチュートリアルを入れる。終わったらそのまま本番スタート（false：パン屋のチュートリアル → ステージ1の練習 → 本番）
+      tutorialOnce: true, // チュートリアルは制限時間なし。守りのコマンドを1回ずつ体験したら終わり、次は本番（false：誘導のあと約60秒、自分で守る）
+      bigGuide: true,
+      aoiStyle: true,    // 先輩AOIのセリフをキャラクターらしく：ドット文字（DotGothic16）、名札、吹き出し、セリフに合わせて表情が変わる（false：前の見た目）    // 先輩AOIの吹き出しを大きくする（false：前の大きさ）
       softTips: true,    // 本番中の「先輩アオイより」で止めず、画面のはしに「ひとこと」を出す（false：止めて説明）
       extraSec: 30,      // 本番ステージの制限時間に足す秒数（0：前の長さ）
       rush: true,        // 本番の真ん中あたりに、予兆が重なる「ラッシュ」を10秒入れる（false：なし）
@@ -39,6 +42,7 @@ window.LL_DATA = {
       aiNoRepeat: true,  // 予兆の「町の声」で、1ステージに同じ文は1回まで（false：くり返し出る）
       modeLabel: true,   // 「練習」と「本番」の区別をはっきりさせる：上にいつも今のモードを出し、本番に入る瞬間に大きく知らせる（false：出さない）
       ultFx: true,       // 必殺技ごとに、用語に合わせた演出を出す（false：前の共通のカットインだけ）
+      tryOnce: true,     // 体験フェーズは守りを1回ずつ試すだけにし、最後の1枚から「本番スタート」（ステージ前の説明は、ボスの紹介があるステージだけ出す）。false：2回目は自分で守る＋早見カード＋ステージ前の説明
       drill: true        // 本番前の練習を「ためしステージ」に：説明ページを1行にし、1回目は案内つき、2回目は自分で守る（false：前の練習）
     },
     spawnGap: [5, 2.5], // 本番で予兆と予兆の間隔（秒）。始め→終わりに向けて短くなる（＋0〜2秒のゆらぎ）
@@ -533,6 +537,13 @@ window.LL_DATA = {
   // cracks: 最初からひびがある入口 / pre: 最初から置いてある守り / boss: ボスがいる状態にする
   // sign: このパターンの見分け方 / after: 止めたあとのひとこと / noBlock: 敵を止めずに終わる練習
   drills: {
+    // door・watch は rules.v2.tutorialInShop のとき、ステージ1のチュートリアルで使う
+    door: { enemy: "kaginusumi", at: "web", place: "web",
+      sign: "入口に、合鍵で入ろうとする予兆が出たら",
+      after: "扉で止めた！扉は入口の仕事も止めるし、一度止めると外れるよ。" },
+    watch: { enemy: "kaginusumi", at: "mail", place: "desk",
+      sign: "敵に入り込まれそうなとき・入り込まれたら",
+      after: "中に入った敵を、見張りが見つけて追い出した！" },
     mfa: { enemy: "kaginusumi", at: "web", place: "web",
       sign: "入口に、合鍵（盗まれたパスワード）でログインしようとする予兆が出たら",
       after: "合鍵は合っていたのに、二つ目の確認ができなくて入れなかった。扉と違って、入口の仕事は止まらないよ。" },
@@ -595,6 +606,8 @@ window.LL_DATA = {
   // 新しいチュートリアルの台本（rules.v2.tutorial が true のとき）。1回に1文・40字くらいまで
   // wait: auto（sec 秒たつか、タップで次へ。ゲームは止まったまま）/ place:アクションid / block（時間を動かして敵を待つ）
   // focus: hints（予兆欄）/ hud / board を光らせる
+  // rules.v2.tutorialOnce のとき、tutorialV2 の最後のひとことをこれに置きかえて、チュートリアルを終える
+  tutorialOnceEnd: { text: "追い出した！守りのコマンドはこれでおしまい。次はいよいよ本番だ！", wait: "auto", sec: 3 },
   tutorialV2: [
     { text: "パン屋をねらう敵が来た！右の「予兆」を見て。", wait: "auto", sec: 3, focus: "hints" },
     { text: "予約サイトがねらわれてる。「ポートクローズ」を予約サイトへ！", wait: "place:door", at: "web", only: ["door"] },

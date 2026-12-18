@@ -731,3 +731,19 @@ button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
 #bPage>p.realhead,.mbox p.realhead{font:800 22px var(--mono);color:#ff3b5c;border-left:4px solid #ff3b5c;padding:6px 12px;background:#2a070d}
 #bPage>p.realhead small,.mbox p.realhead small{display:block;font-size:13px;font-weight:400;color:var(--ink);font-family:inherit}
 @media(max-width:900px){#modeTag{font-size:11px}.modebanner{padding:12px 20px;white-space:normal;width:86%}}
+
+/* ===== 先輩AOIのキャラクターらしさ（rules.v2.aoiStyle）===== */
+/* セリフはドット文字（DotGothic16）。名札と、顔から伸びる吹き出し */
+.aoi2 .tutbox{grid-template-columns:auto minmax(0,1fr);align-items:end;background:none;border:0;box-shadow:none;padding:0}
+.aoi2 .tutbox .face{position:relative}
+.aoi2 .tutbox .face svg{border-radius:50%;border:3px solid var(--lock);box-shadow:0 0 18px #2ef2c066;background:#04090c}
+.aoi2 .tutbox>div:last-child{position:relative;background:#f4fffb;color:#06231b;border:3px solid var(--lock);border-radius:16px;padding:12px 18px 10px;box-shadow:0 0 30px #2ef2c044}
+.aoi2 .tutbox>div:last-child::before{content:"";position:absolute;left:-14px;bottom:22px;border:10px solid transparent;border-right:14px solid var(--lock);border-left:0}
+.aoi2 .tutbox>div:last-child::after{content:"";position:absolute;left:-8px;bottom:24px;border:8px solid transparent;border-right:10px solid #f4fffb;border-left:0}
+.aoi2 .tutbox b{display:inline-block;margin:-26px 0 4px -6px;padding:2px 12px;border-radius:999px;background:var(--lock);color:#04130e;font:800 14px var(--mono);letter-spacing:.08em}
+.aoi2 .tutbox b .aoirole{font-weight:400;font-size:11px;opacity:.8}
+.aoi2 #tutText{font-family:"DotGothic16","Noto Sans JP",sans-serif;font-weight:400;color:#06231b;letter-spacing:.03em}
+.aoi2 #tutText em.kw{color:#c2410c;font-style:normal;background:linear-gradient(transparent 60%,#ffd23f88 60%)}
+.aoi2 .tutbox button{background:#06231b;color:#f4fffb}
+.aoi2 #says .say{font-family:"DotGothic16","Noto Sans JP",sans-serif}
+.aoi2 #says .sface svg{border-radius:50%}
