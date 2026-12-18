@@ -1,5 +1,19 @@
 // LEAK/LOCK ゲーム本体（リアルタイム版プロトタイプ）
-// 中身のデータは js/data.js にあります。
+// 中身のデータは js/data.js にあります。画面の補助（案内・図鑑・効果音など）は js/ui.js、BGMは js/music.js。
+//
+// このファイルの並び（上から）
+//   設定と保存 … rules.v2 の切り替え、store、CFG、危険度
+//   文字の演出とAOIの顔 … typeText、AOI_FACES
+//   本番の進み方 … startWave / fillWave / waveProgress、入口の選び方、AI の文（aiHint / aiAdvice）
+//   ステージの開始と練習 … newStage、buildTry / buildDrill、drillSetup、endDrill
+//   敵の絵 … foeArt、foePortrait、foeIntro
+//   説明 … say（ひとこと）、tip、teach、stageBriefing、introCheck、showBrief
+//   判定 … blocked、consume、leak、spawnAt、payFees、tick、answer、gameOver、finish
+//   操作 … clickNode、clickAction、useUlt、showTut
+//   表示 … upcoming、renderSide（予算・電話・予兆・守り・必殺技）、drawMap、drawFoes、雲
+//   入力と画面 … 引っぱって置く、キー操作、一時停止、タイトル、ステージマップ、設定、loop
+// Adaption の文（町の声・アオイ先輩のひとこと）は、ステージID・技の名前・扉/見張り・ゲージの名前・敵の名前を
+// そのまま引用しているので、data.js のそれらの名前やIDは変えないこと。
 {
 const D = window.LL_DATA;
 const R = D.rules;
@@ -20,6 +34,11 @@ const ACT = Object.fromEntries(D.actions.map(a => [a.id, a]));
 const ULT_OF = Object.fromEntries(D.actions.filter(a => a.ult).map(a => [a.id, a.ult]));
 ULT_OF.verify = "deepfake"; // 「確かめる」は依頼に答えるときの特別な守り
 const MONO = "JetBrains Mono,monospace";
+const isGlobal = a => a.target[0] === "global"; // 場所を選ばず全体にかかる守り
+// 守りの維持費の注記（チュートリアルと練習ではかからない）
+const feeNote = id => ((R.fees || {})[id] && !S.st.tutorial ? `（維持費 ${R.fees[id]} / ${R.feeEvery}秒）` : "");
+// 時間で効く守り（patch・train）が、その場所で time の時点まで効いているか
+const timerOn = (kind, nid, time = S.t) => (S.timers[kind][nid] || 0) > time;
 
 let S = null;
 let uid = 0;
@@ -69,10 +88,13 @@ document.body.classList.toggle("scan", CFG.scan);
 document.body.classList.toggle("guide2", !!V2.bigGuide);
 document.body.classList.toggle("aoi2", !!V2.aoiStyle);
 // rules.v2.aoiStyle：セリフに合わせて先輩AOIの表情を変える（ふつう・うれしい・注意）
+// 先輩AOIの顔（index.html の #tut にも同じ絵がある）。AOI_HEAD は頭の形、AOI_EYES はふつうの目
+const AOI_HEAD = `<rect width="60" height="60" fill="#04090c" stroke="#2ef2c0"/><path d="M10 58 Q10 30 30 12 Q50 30 50 58 Z" fill="#0d1f26" stroke="#2ef2c0" stroke-width="1.5"/><ellipse cx="30" cy="38" rx="11" ry="13" fill="#04090c"/>`;
+const AOI_EYES = `<rect x="22" y="34" width="6" height="3" fill="#2ef2c0"/><rect x="32" y="34" width="6" height="3" fill="#2ef2c0"/>`;
 const AOI_FACES = (() => {
-  const head = `<rect width="60" height="60" fill="#04090c" stroke="#2ef2c0"/><path d="M10 58 Q10 30 30 12 Q50 30 50 58 Z" fill="#0d1f26" stroke="#2ef2c0" stroke-width="1.5"/><ellipse cx="30" cy="38" rx="11" ry="13" fill="#04090c"/>`;
+  const head = AOI_HEAD;
   return {
-    normal: head + `<rect x="22" y="34" width="6" height="3" fill="#2ef2c0"/><rect x="32" y="34" width="6" height="3" fill="#2ef2c0"/><path d="M27 44h6" stroke="#2ef2c0" stroke-width="1.5"/>`,
+    normal: head + AOI_EYES + `<path d="M27 44h6" stroke="#2ef2c0" stroke-width="1.5"/>`,
     happy: head + `<path d="M21 37l3.5-4 3.5 4M31 37l3.5-4 3.5 4" stroke="#ffd23f" stroke-width="2" fill="none"/><path d="M25 42q5 5 10 0" stroke="#2ef2c0" stroke-width="1.8" fill="none"/><circle cx="21" cy="41" r="2" fill="#ff7087" opacity=".7"/><circle cx="39" cy="41" r="2" fill="#ff7087" opacity=".7"/>`,
     alert: head + `<rect x="22" y="32" width="6" height="6" fill="#ff3b5c"/><rect x="32" y="32" width="6" height="6" fill="#ff3b5c"/><ellipse cx="30" cy="45" rx="2.5" ry="2" fill="#2ef2c0"/><path d="M50 6v10M50 20v2" stroke="#ffd23f" stroke-width="3"/>`
   };
@@ -301,8 +323,8 @@ const nm = a => a.skill ? `「${a.skill}」（${a.name}）` : `「${a.name}」`;
 const drillName = k => k === "verify" ? "別の方法で確かめる" : sk(ACT[k]);
 function drillPage(k, i, n) {
   const d = D.drills[k], foe = d.enemy || d.boss, e = D.enemies[foe], a = ACT[k];
-  const how = k === "verify" ? "電話のカードで「別の方法で確かめる」を押す" : a.target[0] === "global" ? `${nm(a)}のボタンを押す（場所は選ばない）` : `${nm(a)}を選んで、マップの「${node(d.place).name}」をタップして置く`;
-  return `<h4>練習 ${i} / ${n}</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(foe, 110)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>
+  const how = k === "verify" ? "電話のカードで「別の方法で確かめる」を押す" : isGlobal(a) ? `${nm(a)}のボタンを押す（場所は選ばない）` : `${nm(a)}を選んで、マップの「${node(d.place).name}」をタップして置く`;
+  return `<h4>練習 ${i} / ${n}</h4>${foeIntro(foe, 110)}
     <p><b>このパターン：</b>${esc(d.sign)}</p>
     <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span>${k === "verify" ? "" : `<small>（${esc(a.name)}）</small>`}<br>${esc(k === "verify" ? "いつもの連絡先にかけ直して、本物かどうか確かめる。" : a.desc)}</p>
     <p><small>${esc(how)}</small></p>`;
@@ -322,6 +344,9 @@ function flowPage(idx) {
 }
 // rules.v2.drill：ためしステージ。読むページを減らし、1回目は案内つきで置き、2回目は自分で予兆を見て守る
 const firstLine = t => (t.match(/^[^。！]*[。！]/) || [t])[0];
+// 「この予兆なら、この守り」の一覧。ults を渡すと必殺技の行も足す（ultLabel：左に出す言葉）
+const pairsList = (keys, ults, ultLabel) => `<ul class="pairs">${keys.map(k => `<li><span>${esc(D.drills[k].sign)}</span><b>${esc(drillName(k))}</b></li>`).join("")}${ults.map(u => `<li><span>${esc(ultLabel(D.ultimates[u]))}</span><b>${esc(sk(D.ultimates[u]))}</b></li>`).join("")}</ul>`;
+const pinchLabel = U => `ピンチのとき（${firstLine(U.desc)}）`;
 function buildTry(idx, keys) {
   const st = D.stages[idx], ults = drillUlts(idx), steps = [];
   const names = keys.map(k => k === "verify" ? "「別の方法で確かめる」" : `「${drillName(k)}」`).concat(ults.map(u => `必殺技「${sk(D.ultimates[u])}」`));
@@ -350,14 +375,14 @@ function buildTry(idx, keys) {
   const all = [...new Set(st.waves.flat().concat(st.boss ? [st.boss] : []))];
   if (tut || V2.tryOnce) { // 体験の完了：覚えた守りと本番の目標を1枚で見せて、そのまま本番スタート
     steps.push({ wait: "pages", pages: [`<h4>${tut ? "チュートリアル完了" : "体験おわり"}</h4><h3>${tut ? "守りのコマンドを覚えた！" : "この予兆なら、この守り"}</h3>
-      <ul class="pairs">${keys.map(k => `<li><span>${esc(D.drills[k].sign)}</span><b>${esc(drillName(k))}</b></li>`).join("")}${tut ? "" : ults.map(u => `<li><span>ピンチのとき（${esc(firstLine(D.ultimates[u].desc))}）</span><b>${esc(sk(D.ultimates[u]))}</b></li>`).join("")}</ul>
+      ${pairsList(keys, tut ? [] : ults, pinchLabel)}
       ${tut ? "" : `<p class="wave-line">${enemyLine(all)}</p>`}
       <p class="realhead">次は本番　<small>${esc(st.goal || "")}。制限時間 ${clock(st.time)}。止まらずに敵が来て、負けるとやり直し。</small></p>`],
       lastRow: `<button class="ok" id="dGo">本番スタート</button>`, end: true });
     return steps;
   }
   steps.push({ wait: "pages", pages: [`<h4>早見カード</h4><h3>この予兆なら、この守り</h3>
-    <ul class="pairs">${keys.map(k => `<li><span>${esc(D.drills[k].sign)}</span><b>${esc(drillName(k))}</b></li>`).join("")}${ults.map(u => `<li><span>ピンチのとき（${esc(firstLine(D.ultimates[u].desc))}）</span><b>${esc(sk(D.ultimates[u]))}</b></li>`).join("")}</ul>
+    ${pairsList(keys, ults, pinchLabel)}
     <p class="wave-line">${enemyLine(all)}</p>
     <p><small>本番は ${clock(st.time)}。止まらずに敵が来るよ。早見カードは「守りの対応表」でいつでも見られる。</small></p>`],
     lastRow: `<button class="ok" id="dGo">本番を始める</button>`, end: true });
@@ -394,7 +419,7 @@ function buildDrill(idx, keys) {
     steps.push({ wait: "next", text: `発動！${U.desc}本番では、ここぞという場面で使おう。` });
   });
   steps.push({ wait: "pages", pages: [`<h4>練習のまとめ</h4><h3>このパターンなら、この守り</h3>
-    <ul class="pairs">${keys.map(k => `<li><span>${esc(D.drills[k].sign)}</span><b>${esc(drillName(k))}</b></li>`).join("")}${ults.map(u => `<li><span>必殺技：${esc(D.ultimates[u].desc)}</span><b>${esc(sk(D.ultimates[u]))}</b></li>`).join("")}</ul>
+    ${pairsList(keys, ults, U => "必殺技：" + U.desc)}
     <p><b>本番で覚えておくこと</b></p>
     <ul class="notes"><li>敵はいくつも重なって来る。予兆から、どのパターンかを見分けよう。</li>
     <li>守りは一度敵を止めると外れる。また来たら置き直そう。</li>
@@ -497,6 +522,8 @@ function foeArt(key, size, x, y) {
   return `<svg${pos} width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true" style="flex:none;overflow:visible">${art}</svg>`;
 }
 const foePortrait = (key, size) => { const c = D.enemies[key].color; return `<div style="flex:none;width:${size}px;height:${size}px;display:grid;place-items:center;border:1px solid ${c};background:radial-gradient(circle at 50% 55%, ${c}40, #05080b 70%), repeating-linear-gradient(0deg, #ffffff08 0 1px, transparent 1px 4px);box-shadow:0 0 18px ${c}55, inset 0 0 18px #000">${foeArt(key, Math.round(size * 0.9))}</div>`; };
+// 敵の紹介の頭：絵と名前、ひとこと（練習・ボス登場・新しい敵のページで使う）
+const foeIntro = (key, size) => { const e = D.enemies[key]; return `<div style="display:flex;gap:16px;align-items:center">${foePortrait(key, size)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>`; };
 const foeHead = (key, size) => `<span style="display:inline-block;vertical-align:middle;margin-right:6px">${foeArt(key, size)}</span>`;
 
 // 出会った敵（図鑑に記録）
@@ -508,7 +535,7 @@ const shownTips = new Set();
 const taught = new Set(); // きっかけで説明した守り（ゲーム中に一度だけ）
 // ===== 止めない「ひとこと」と先輩のメモ（rules.v2.softTips） =====
 // ゲームを止めずに、画面のはしに数秒だけ出す。押すと、くわしい説明（ここだけゲームが止まる）
-const AOI_FACE = `<svg viewBox="0 0 60 60" aria-hidden="true"><rect width="60" height="60" fill="#04090c" stroke="#2ef2c0"/><path d="M10 58 Q10 30 30 12 Q50 30 50 58 Z" fill="#0d1f26" stroke="#2ef2c0" stroke-width="1.5"/><ellipse cx="30" cy="38" rx="11" ry="13" fill="#04090c"/><rect x="22" y="34" width="6" height="3" fill="#2ef2c0"/><rect x="32" y="34" width="6" height="3" fill="#2ef2c0"/></svg>`;
+const AOI_FACE = `<svg viewBox="0 0 60 60" aria-hidden="true">${AOI_HEAD}${AOI_EYES}</svg>`; // rules.v2.aoiStyle がないときの顔
 // 先輩アオイの説明（tips）のうち、同じ内容を短い「ひとこと」（data.js の says）で出すもの
 const SAY_OF = { leak: "info", lowWork: "work", spent: "spent" };
 const MEMO_ON = !!(V2.softTips || V2.tutorial);
@@ -624,7 +651,7 @@ function stageBriefing(idx) {
   if (st.boss && !seenBefore(idx).has(st.boss) && !S.introduced.has(st.boss)) {
     const e = D.enemies[st.boss];
     meet(st.boss);
-    pages.push(`<h4>ボス登場</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(st.boss, 140)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div><p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>`);
+    pages.push(`<h4>ボス登場</h4>${foeIntro(st.boss, 140)}<p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>`);
     newCounters(st, st.boss).filter(id => !S.explained.has(id)).forEach(id => { pages.push(actPage(ACT[id], "ボスに効く守り")); S.explained.add(id); });
   }
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
@@ -650,7 +677,7 @@ function introCheck() {
     if (!seen.has(key)) {
       const e = D.enemies[key];
       meet(key);
-      pages.push(`<h4>新しい敵が近づいている！</h4><div style="display:flex;gap:16px;align-items:center">${foePortrait(key, 130)}<div><h3>${esc(e.name)}</h3><p>${esc(e.quote || "")}</p></div></div>
+      pages.push(`<h4>新しい敵が近づいている！</h4>${foeIntro(key, 130)}
         <p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>
         <p class="term">やって来る場所：${esc(node(x.s.at).name)}（予兆 ${x.tag}）</p>`);
       if (e.kind === "spoof") pages.push(`<h4>この敵への守り方</h4><h3>別の方法で確かめる</h3><p>依頼が来たら「すぐ対応する」ではなく「別の方法で確かめる」を選ぼう。いつもの連絡先にかけ直せば、偽物だと見抜ける。</p>`);
@@ -706,7 +733,7 @@ function addLog(type, text, term, en, extra) { S.log.push({ type, text, term, en
 function addCracks() {
   if (on("zeroday") || on("blackbox")) return;
   // ひびは、ひびが入りうる入口（サイトとメール）のうち、パッチで守られていない所のどれか1つにできる。本番では場所がランダム
-  const open = S.st.nodes.filter(n => CRACKABLE.includes(n.id) && !((S.timers.patch[n.id] || 0) > S.t) && !S.cracks.has(n.id));
+  const open = S.st.nodes.filter(n => CRACKABLE.includes(n.id) && !timerOn("patch", n.id) && !S.cracks.has(n.id));
   const pick = S.st.tutorial ? open.filter(n => n.id === "web") : open.length ? [open[Math.floor(Math.random() * open.length)]] : [];
   pick.forEach(n => S.cracks.add(n.id));
   if (S.cracks.size) teach("crack", "patch", "ひびに効く守り");
@@ -769,7 +796,7 @@ function consume(how) {
     return;
   }
   if (!(R.singleUse || []).includes(how) || on(how)) return;
-  if (ACT[how].target[0] === "global") { if (!S.globals.delete(how)) return; }
+  if (isGlobal(ACT[how])) { if (!S.globals.delete(how)) return; }
   else {
     const nid = S.fxNode && has(S.fxNode, how) ? S.fxNode : Object.keys(S.placed).find(id => has(id, how));
     if (!nid) return;
@@ -819,7 +846,7 @@ function spawnAt(sp) {
   switch (e.kind) {
     case "bait":
       if (on("firewall")) return blocked(key, "firewall");
-      if ((S.timers.train[first] || 0) > S.t) return blocked(key, "train");
+      if (timerOn("train", first)) return blocked(key, "train");
       return enter(true);
     case "key": case "crack": {
       const b = entryCheck(sp, e.kind);
@@ -1038,7 +1065,7 @@ function howName(how) {
 function fixFor(key) {
   const e = D.enemies[key];
   const acts = Object.keys(e.block || {}).filter(k => ACT[k] && S.avail.has(k)).map(k => {
-    const a = ACT[k], where = a.target[0] === "global" ? "" : "（" + a.target.map(t => ({ entrance: "入口", desk: "机", shared: "共有の場所", vault: "金庫", exit: "出口" }[t] || t)).join("・") + "）";
+    const a = ACT[k], where = isGlobal(a) ? "" : "（" + a.target.map(t => KIND_JA[t] || t).join("・") + "）";
     return `${nm(a)}${where}`;
   });
   if (e.kind === "spoof" || e.kind === "boss") acts.unshift("依頼に「別の方法で確かめる」");
@@ -1163,7 +1190,7 @@ function clickNode(id) {
     if (a.id === "train") { S.timers.train[id] = S.t + a.duration; S.mapNote = `${n.name}で練習をした。${a.duration}秒の間だまされにくい。`; }
   } else {
     if (has(id, a.id)) { S.mapNote = "もう置いてある。"; S.dirty = true; return; }
-    S.budget -= a.cost; S.placed[id].push(a.id); mark(id, a.id); startCool(a.id); S.mapNote = `${n.name}に${nm(a)}を置いた。` + ((R.fees || {})[a.id] && !S.st.tutorial ? `（維持費 ${R.fees[a.id]} / ${R.feeEvery}秒）` : "");
+    S.budget -= a.cost; S.placed[id].push(a.id); mark(id, a.id); startCool(a.id); S.mapNote = `${n.name}に${nm(a)}を置いた。` + feeNote(a.id);
   }
   if (tw && tw.wait === "place:" + a.id) S.tut++;
   S.sel = null; S.mapDirty = S.dirty = true; showTut();
@@ -1171,13 +1198,13 @@ function clickNode(id) {
 function clickAction(id) {
   if (S.over || !S.avail.has(id)) return;
   const a = ACT[id];
-  if (coolLeft(id) > 0 && !(a.target[0] === "global" && S.globals.has(id))) { S.mapNote = `${nm(a)}はクールタイム中。あと${Math.ceil(coolLeft(id))}秒で使える。`; S.dirty = true; return; }
-  if (a.target[0] === "global") {
+  if (coolLeft(id) > 0 && !(isGlobal(a) && S.globals.has(id))) { S.mapNote = `${nm(a)}はクールタイム中。あと${Math.ceil(coolLeft(id))}秒で使える。`; S.dirty = true; return; }
+  if (isGlobal(a)) {
     if (a.once !== undefined) {
       if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; }
       S.budget -= a.cost; S.work -= a.once; startCool(id); S.timers.test = S.t + a.duration; S.mapNote = "外から試して、この先の敵の動きがわかった。";
     } else if (S.globals.has(id)) { S.globals.delete(id); S.mapNote = `${nm(a)}をやめた。`; }
-    else { if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; } S.budget -= a.cost; S.globals.add(id); mark("*", id); startCool(id); S.mapNote = `${nm(a)}を始めた。` + ((R.fees || {})[id] && !S.st.tutorial ? `（維持費 ${R.fees[id]} / ${R.feeEvery}秒）` : ""); }
+    else { if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; } S.budget -= a.cost; S.globals.add(id); mark("*", id); startCool(id); S.mapNote = `${nm(a)}を始めた。` + feeNote(id); }
     const tw = curTut();
     if (tw && tw.wait === "place:" + id && (a.once !== undefined || S.globals.has(id))) { S.tut++; showTut(); }
     S.sel = null; S.dirty = true; return;
@@ -1288,10 +1315,10 @@ function ready(sp) {
   const e = D.enemies[sp.enemy], at = sp.at, first = S.st.path[0];
   const gate = on("firewall") || has(at, "door");
   switch (e.kind) {
-    case "bait": return on("firewall") || (S.timers.train[first] || 0) > sp.time;
+    case "bait": return on("firewall") || timerOn("train", first, sp.time);
     case "key": return gate || on("mfa") || has(at, "mfa");
-    case "crack": return gate || (!S.cracks.has(at) && ((S.timers.patch[at] || 0) > sp.time || on("zeroday") || on("blackbox") || !S.st.crackEvery));
-    case "ransom": return gate || S.globals.has("backup") || (!S.cracks.has(at) && ((S.timers.patch[at] || 0) > sp.time || !S.st.crackEvery));
+    case "crack": return gate || (!S.cracks.has(at) && (timerOn("patch", at, sp.time) || on("zeroday") || on("blackbox") || !S.st.crackEvery));
+    case "ransom": return gate || S.globals.has("backup") || (!S.cracks.has(at) && (timerOn("patch", at, sp.time) || !S.st.crackEvery));
     case "insider": return has(first, "watch");
     case "open": return has("shared", "patrol") || on("sweep");
     case "lost": return S.globals.has("carry") || on("encrypt") || on("sweep");
@@ -1347,19 +1374,36 @@ function upcoming(keep) { // keep: マップ用。対応済みでも、敵が入
   return { list, pending: list.filter(x => x.state === "wait" || x.state === "ready"), reveal, win };
 }
 
+// 右側と上の表示をまとめて描き直す（S.dirty のとき）
 function renderSide() {
-  const st = S.st, tw = curTut();
   renderMission();
-  $("stageName").textContent = st.name;
+  $("stageName").textContent = S.st.name;
   if (V2.modeLabel) showMode();
+  renderBudget();
+  renderReqs();
+  renderHints();
+  renderActions();
+  renderUlts();
+  $("mapnote").textContent = S.mapNote;
+  $("feed").innerHTML = S.log.filter(l => l.type !== "turnh").slice(-3).reverse().map(l => `<li class="${l.type}">${esc(l.text)}</li>`).join("");
+}
+// 予算：回復までの秒数と、次の維持費
+function renderBudget() {
   const fee = S.st.tutorial ? 0 : feeTotal(), short = fee > 0 && S.budget < fee;
   const nextIn = S.budget >= R.budgetMax ? 0 : Math.max(0, Math.ceil((regenSec() - S.bAcc) / incomeRate()));
   $("budget").textContent = `${S.budget} / ${R.budgetMax}` + (nextIn ? `・+1は${nextIn}秒後` : "") + (fee ? `・維持費-${fee}（${Math.max(0, Math.ceil(R.feeEvery - S.feeAcc))}秒後）` : "");
   $("budget").style.color = short ? "var(--leak)" : "";
   $("budget").title = short ? "次の支払いで、古い守りから外れてしまう" : "";
+}
+// なりすましの電話のカード
+function renderReqs() {
   $("reqs").innerHTML = S.reqs.map(q => `<div class="req"><small>INCOMING CALL・のこり ${Math.max(0, Math.ceil(q.until - S.t))}秒</small>
     <p>${esc(q.sp.hint)}<br><b>「至急、情報を送ってほしい。今すぐ頼む。」</b></p>
     <div class="row"><button class="warn" data-q="${q.id}" data-v="0">すぐ対応する</button><button class="ok" data-q="${q.id}" data-v="1">別の方法で確かめる</button></div></div>`).join("");
+}
+// 予兆の一覧（A, B, C… の札と、のこり秒数・結果）
+function renderHints() {
+  const st = S.st;
   const { list: hs, reveal, win } = upcoming();
   const MAXH = 4;
   const LOOK = {
@@ -1383,15 +1427,22 @@ function renderSide() {
   const prev = new Set([...$("hints").querySelectorAll("li[data-k]")].map(li => li.dataset.k + li.dataset.state));
   $("hints").innerHTML = h || `<li class="calm">今のところ目立った動きはない。守りを見直すチャンス。</li>`;
   $("hints").querySelectorAll("li[data-k]").forEach(li => { if (!prev.has(li.dataset.k + li.dataset.state)) pop(li, 0); });
+}
+// 守りのボタン（引っぱっている間は描き直さない）
+function renderActions() {
+  const st = S.st, tw = curTut();
   const only = tw && tw.only;
   if (!drag) $("actions").innerHTML = avail().map(a => {
-    const act = a.target[0] === "global" ? S.globals.has(a.id) : anyPlaced(a.id);
-    const cl = Math.ceil(coolLeft(a.id)), act0 = a.target[0] === "global" && S.globals.has(a.id);
+    const act = isGlobal(a) ? S.globals.has(a.id) : anyPlaced(a.id);
+    const cl = Math.ceil(coolLeft(a.id)), act0 = isGlobal(a) && S.globals.has(a.id);
     const dis = (cl > 0 && !act0) || S.over || (tw && (tw.wait === "next" || tw.wait === "auto" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
     const fe = (R.fees || {})[a.id] && !st.tutorial ? `・維持${R.fees[a.id]}` : "";
     const cost = `予算${a.cost}${fe}` + (a.upkeep ? `・業務-${a.upkeep}` : a.once ? `・業務-${a.once}` : "");
     return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}"><span class="sk">${esc(sk(a)).replace(/・/g, "・<wbr>").replace(/（/g, "<wbr>（")}${(S.skill[a.id] || 0) >= ultNeed(a.id) ? ` <b style="color:var(--gold)">★</b>` : ""}</span>${a.skill ? `<span class="pl">${esc(a.name)}</span>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
   }).join("");
+}
+// 必殺技のボタンと理解ゲージ
+function renderUlts() {
   const srcs = Object.keys(ULT_OF);
   const ready = srcs.filter(s => (S.skill[s] || 0) >= ultNeed(s));
   const prog = srcs.filter(s => ((S.skill[s] || 0) > 0 || ultLockLeft(s) > 0 || S.ultUsed[s]) && (S.skill[s] || 0) < ultNeed(s) && S.ults.has(ULT_OF[s]));
@@ -1401,8 +1452,8 @@ function renderSide() {
   if (act.length) u += `<p>発動中：${esc(act.join("、"))}</p>`;
   if (V2.ultFx) { const on1 = Object.keys(S.active).filter(on)[0] || ""; if ($("board").dataset.ult !== on1) $("board").dataset.ult = on1; } // 効いている間はマップのふちが光る
   // 同じ内容なら書き換えない（光るアニメーションを止めないため）
-  if (renderSide.ults !== u) {
-    renderSide.ults = u; $("ults").innerHTML = u;
+  if (renderUlts.html !== u) {
+    renderUlts.html = u; $("ults").innerHTML = u;
     $("ults").querySelectorAll("button[data-u]").forEach(b => {
       if (reduceMotion() || !b.animate) return;
       b.animate([{ boxShadow: "0 0 0 0 #ffd23f00", transform: "scale(1)" }, { boxShadow: "0 0 22px 4px #ffd23fcc", transform: "scale(1.03)" }, { boxShadow: "0 0 0 0 #ffd23f00", transform: "scale(1)" }], { duration: 1100, iterations: Infinity });
@@ -1413,8 +1464,6 @@ function renderSide() {
   $("ultCard").hidden = !ultOn;
   $("ultCard").style.borderColor = ready.length ? "var(--gold)" : "";
   $("ultCard").style.boxShadow = ready.length ? "0 0 18px #ffd23f55" : "";
-  $("mapnote").textContent = S.mapNote;
-  $("feed").innerHTML = S.log.filter(l => l.type !== "turnh").slice(-3).reverse().map(l => `<li class="${l.type}">${esc(l.text)}</li>`).join("");
 }
 
 function renderLive() {
@@ -1448,7 +1497,7 @@ function drawMap() {
     const [x, y] = P(n), k = D.nodeKinds[n.kind], w = 156, h = 70, L = x - w / 2, T = y - h / 2;
     const ok = sel && sel.target.includes(n.kind), frozen = S.frozen.has(n.id), c = ok ? "#ffd23f" : k.color;
     const chips = (S.placed[n.id] || []).map(a => ACT[a].name)
-      .concat((S.timers.patch[n.id] || 0) > S.t ? ["更新ずみ"] : [], (S.timers.train[n.id] || 0) > S.t ? ["練習中"] : []);
+      .concat(timerOn("patch", n.id) ? ["更新ずみ"] : [], timerOn("train", n.id) ? ["練習中"] : []);
     const br = (cx, cy, dx, dy) => `<path d="M${cx} ${cy + dy * 14}V${cy}H${cx + dx * 14}" stroke="${c}" stroke-width="3" fill="none"/>`;
     return `<g class="node${ok ? " ok" : ""}" data-id="${esc(n.id)}" style="cursor:pointer" tabindex="0" role="button" aria-label="${esc(n.name)}">
       <rect x="${L}" y="${T}" width="${w}" height="${h}" fill="${frozen ? "#0b2a3a" : "#07131a"}" stroke="${c}" stroke-opacity="${ok ? 1 : .45}" stroke-width="${ok ? 2.5 : 1.2}"/>
@@ -1653,7 +1702,7 @@ $("actions").addEventListener("pointerdown", ev => {
   const b = ev.target.closest("button[data-a]");
   if (!b || b.disabled || !S || S.over || ev.button > 0) return;
   const a = ACT[b.dataset.a];
-  if (!a || a.target[0] === "global") return; // 全体の守りは押すだけ
+  if (!a || isGlobal(a)) return; // 全体の守りは押すだけ
   drag = { id: a.id, x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY, touch: ev.pointerType !== "mouse", on: false, held: ev.pointerType === "mouse" };
   if (drag.touch) drag.tm = setTimeout(() => { if (drag) { drag.held = true; dragStart(); if (navigator.vibrate) navigator.vibrate(15); } }, HOLD_MS);
 });
@@ -1708,7 +1757,7 @@ function showTitle() {
   $("game").hidden = true; $("title").hidden = false;
   $("tStart").focus();
 }
-function back(fn) { return `<div class="row"><button id="mBack">もどる</button></div>`; }
+function back() { return `<div class="row"><button id="mBack">もどる</button></div>`; }
 function selectStage() {
   const count = D.stages.filter(st=>!st.tutorial && cleared.has(st.id)).length;
   modal(`<h3>ミナトハラ防衛作戦</h3><p>町の情報を守り、ミラージュを倒そう。　${count} / 7</p>
