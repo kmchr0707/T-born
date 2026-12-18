@@ -217,7 +217,7 @@ function newStage(idx, opts) {
     idx, st, wave:0, midHits:0, aiLive:false, t: 0, info: R.info, work: R.work, budget: R.budgetStart, bAcc: 0,
     spawns: buildSchedule(st),
     placed: {}, globals: new Set(), timers: { patch: {}, train: {}, test: 0 },
-    cracks: new Set(), enemies: [], frozen: new Set(), active: {}, skill: {},
+    cracks: new Set(), enemies: [], frozen: new Set(), active: {}, skill: {}, ultUsed: {}, ultLock: {},
     log: [], leaked: 0, done: new Set(), reqs: [], over: false, sel: null,
     bossHp: st.boss ? D.enemies[st.boss].hp : 0, aiAcc: 0, aiBlocked: false,
     avail: unlockedUpTo(idx), ults: ultsUpTo(idx), fx: [], fxNode: null, results: {}, readyAt: {}, introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
@@ -302,6 +302,7 @@ function buildDrill(idx, keys) {
       <p><small>${esc(U.name)}（現実では：${esc(U.real || "")}）</small></p>
       <p><b>効果：</b>${esc(U.desc)}</p>
       <p><b>覚醒のしかた：</b>本番で${esc(from)}を使って敵を${R.skillToAwaken}回止めると、理解ゲージがたまって押せるようになる。</p>
+      ${R.ultCooldown ? `<p><b>使ったあと：</b>${R.ultCooldown}秒のクールタイムのあと、もう一度敵を${R.ultRecharge || R.skillToAwaken}回止めるとまた使える。何度も撃てないので、ピンチまで取っておこう。</p>` : ""}
       <p><small>練習では、最初から押せるようにしておくよ。</small></p>`] });
     steps.push({ ult: src, wait: "ult:" + src, text: `右下の必殺技ボタン「${sk(U)}」を押してみて。` });
     steps.push({ wait: "next", text: `発動！${U.desc}本番では、ここぞという場面で使おう。` });
@@ -583,10 +584,10 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
     if (S.st.mid === enemyKey) S.midHits = Math.min(3,S.midHits + 1);
   }
   const a = viaAction || how;
-  if (ULT_OF[a] && S.ults.has(ULT_OF[a])) {
+  if (ULT_OF[a] && S.ults.has(ULT_OF[a]) && !ultLockLeft(a) && (S.skill[a] || 0) < ultNeed(a)) {
     S.skill[a] = (S.skill[a] || 0) + 1;
-    if (S.skill[a] === R.skillToAwaken) { tip("awaken"); ultBanner(ULT_OF[a]); }
-    if (S.skill[a] === R.skillToAwaken) addLog("info", `理解ゲージがたまった！「${ACT[a] ? sk(ACT[a]) : "確かめる"}」が必殺技「${sk(D.ultimates[ULT_OF[a]])}」に覚醒した。`);
+    if (S.skill[a] === ultNeed(a)) { tip("awaken"); ultBanner(ULT_OF[a]); }
+    if (S.skill[a] === ultNeed(a)) addLog("info", `理解ゲージがたまった！「${ACT[a] ? sk(ACT[a]) : "確かめる"}」が必殺技「${sk(D.ultimates[ULT_OF[a]])}」に覚醒した。`);
   }
   consume(how);
   const tw = curTut();
@@ -693,6 +694,9 @@ const where = en => S.st.path[en.p < 0.5 ? en.i : Math.min(en.i + 1, S.st.path.l
 // 予算のたまる速さ：業務ゲージが高いほど早い（100で1倍、0で0.4倍）
 const regenSec = () => LV().regen || R.budgetEvery;
 // クールタイム：のこり秒数（チュートリアルと練習では 0）
+// 必殺技のゲージ：ステージで最初は skillToAwaken 回、一度使ったら ultRecharge 回（練習ではいつも最初の回数）
+const ultNeed = s => (S.ultUsed[s] && !S.st.tutorial ? (R.ultRecharge || R.skillToAwaken) : R.skillToAwaken);
+const ultLockLeft = s => (S.st.tutorial ? 0 : Math.max(0, (S.ultLock[s] || 0) - S.t));
 const coolLeft = id => (S.st.tutorial ? 0 : Math.max(0, ((S.cool || {})[id] || 0) - S.t));
 const startCool = id => { const c = R.cooldown; if (c && !S.st.tutorial) { S.cool = S.cool || {}; S.cool[id] = S.t + c; } };
 const incomeRate = () => 0.4 + 0.6 * Math.max(0, Math.min(100, S.work)) / 100;
@@ -997,7 +1001,7 @@ function clickAction(id) {
 }
 function useUlt(src) {
   const u = ULT_OF[src], U = D.ultimates[u];
-  S.skill[src] = 0; book.add(u); store.set("book", [...book]);
+  S.skill[src] = 0; S.ultUsed[src] = true; if (R.ultCooldown && !S.st.tutorial) S.ultLock[src] = S.t + R.ultCooldown; book.add(u); store.set("book", [...book]);
   if (U.sec) S.active[u] = S.t + U.sec;
   if (u === "zeroday" || u === "blackbox") S.cracks.clear();
   if (u === "soc") { S.enemies.filter(en => !en.ransom).forEach(en => atNode(where(en), () => blocked(en.key, "soc", "soc", false, en.uid))); S.enemies = S.enemies.filter(en => en.ransom); }
@@ -1154,13 +1158,13 @@ function renderSide() {
     const dis = (cl > 0 && !act0) || S.over || (tw && (tw.wait === "next" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
     const fe = (R.fees || {})[a.id] && !st.tutorial ? `・維持${R.fees[a.id]}` : "";
     const cost = `予算${a.cost}${fe}` + (a.upkeep ? `・業務-${a.upkeep}` : a.once ? `・業務-${a.once}` : "");
-    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}"><span class="sk">${esc(sk(a)).replace(/・/g, "・<wbr>").replace(/（/g, "<wbr>（")}${(S.skill[a.id] || 0) >= R.skillToAwaken ? ` <b style="color:var(--gold)">★</b>` : ""}</span>${a.skill ? `<span class="pl">${esc(a.name)}</span>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
+    return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}"><span class="sk">${esc(sk(a)).replace(/・/g, "・<wbr>").replace(/（/g, "<wbr>（")}${(S.skill[a.id] || 0) >= ultNeed(a.id) ? ` <b style="color:var(--gold)">★</b>` : ""}</span>${a.skill ? `<span class="pl">${esc(a.name)}</span>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
   }).join("");
   const srcs = Object.keys(ULT_OF);
-  const ready = srcs.filter(s => (S.skill[s] || 0) >= R.skillToAwaken);
-  const prog = srcs.filter(s => (S.skill[s] || 0) > 0 && (S.skill[s] || 0) < R.skillToAwaken);
+  const ready = srcs.filter(s => (S.skill[s] || 0) >= ultNeed(s));
+  const prog = srcs.filter(s => ((S.skill[s] || 0) > 0 || ultLockLeft(s) > 0 || S.ultUsed[s]) && (S.skill[s] || 0) < ultNeed(s) && S.ults.has(ULT_OF[s]));
   let u = ready.map(s => `<button data-u="${s}"><span style="font-size:11px;letter-spacing:1px">▶ READY・タップで発動</span><br>${esc(sk(D.ultimates[ULT_OF[s]]))}<br><small>${esc(D.ultimates[ULT_OF[s]].name)}：${esc(D.ultimates[ULT_OF[s]].desc)}</small></button>`).join("")
-    + prog.map(s => `<p class="meter">${esc(ACT[s] ? sk(ACT[s]) : "確かめる")} → ${esc(sk(D.ultimates[ULT_OF[s]]))}：理解ゲージ <span style="display:inline-block;width:60px;height:6px;border:1px solid var(--gold);vertical-align:middle"><span style="display:block;height:100%;width:${S.skill[s] / R.skillToAwaken * 100}%;background:var(--gold)"></span></span> ${S.skill[s]} / ${R.skillToAwaken}</p>`).join("");
+    + prog.map(s => `<p class="meter">${esc(ACT[s] ? sk(ACT[s]) : "確かめる")} → ${esc(sk(D.ultimates[ULT_OF[s]]))}：${ultLockLeft(s) > 0 ? `<span style="color:var(--gold)">クールタイム中・あと約${Math.ceil(ultLockLeft(s) / 10) * 10}秒</span>` : `${S.ultUsed[s] ? "再充電" : "理解ゲージ"} <span style="display:inline-block;width:60px;height:6px;border:1px solid var(--gold);vertical-align:middle"><span style="display:block;height:100%;width:${(S.skill[s] || 0) / ultNeed(s) * 100}%;background:var(--gold)"></span></span> ${S.skill[s] || 0} / ${ultNeed(s)}`}</p>`).join("");
   const act = Object.keys(S.active).filter(on).map(k => `${sk(D.ultimates[k])}（${S.active[k] - S.t > 500 ? "ステージ中" : "のこり" + Math.ceil(S.active[k] - S.t) + "秒"}）`);
   if (act.length) u += `<p>発動中：${esc(act.join("、"))}</p>`;
   // 同じ内容なら書き換えない（光るアニメーションを止めないため）

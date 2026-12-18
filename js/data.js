@@ -21,7 +21,11 @@ window.LL_DATA = {
     // 一度敵を止めると外れる守り（同じ場面をもう一度防ぐには、置き直す）。ここにない守りは置いている間ずっと効く
     singleUse: ["door", "mfa", "watch", "patrol", "encrypt", "backup", "carry"],
     singleUseTimed: ["train", "patch"], // 時間で効く守りも、一度敵を止めたら効果が切れる（[] にすると30秒の間ずっと効く前の形に戻る）
-    skillToAwaken: 2,   // 必殺技に覚醒するまでに必要な「止めた回数」
+    skillToAwaken: 2,   // 必殺技に覚醒するまでに必要な「止めた回数」（ステージで最初の1回）
+    // 必殺技を一度使ったあと：ultCooldown 秒はゲージがたまらず、その後 ultRecharge 回止めると再び使える
+    // （ultCooldown: 0, ultRecharge: 2 にすると前の形＝2回止めればすぐまた使える、に戻る。練習では使わない）
+    ultCooldown: 50,
+    ultRecharge: 4,
     warnSec: 8,         // 敵が来る何秒前に予兆を出すか
     drillUlts: true,    // 本番前の練習で、そのステージの新しい必殺技も一度押してみる（false で前の形に戻る）
     spawnGap: [5, 2.5], // 本番で予兆と予兆の間隔（秒）。始め→終わりに向けて短くなる（＋0〜2秒のゆらぎ）
