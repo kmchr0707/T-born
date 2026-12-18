@@ -169,5 +169,41 @@
   sync();
 })();
 </script>
+<script>
+// 必殺技専用のコンプレッサーと出力の間に音量調整を挟む。
+// 音声ノードを同期的に接続する間だけ適用し、他の効果音には影響させない。
+(() => {
+  const ult = window.LL_ULT;
+  const proto = window.DynamicsCompressorNode?.prototype;
+  if (!ult || !proto) return;
+  for (const method of ['play', 'sound']) {
+    const original = ult[method];
+    ult[method] = function (...args) {
+      const saved = Object.getOwnPropertyDescriptor(proto, 'connect');
+      const connect = proto.connect;
+      try {
+        proto.connect = function (target, ...ports) {
+          if (target !== this.context.destination) return connect.call(this, target, ...ports);
+          const level = this.context.createGain();
+          const bgm = document.getElementById('musicVolume');
+          let volume = 20;
+          try { volume = Number(bgm?.value ?? localStorage.getItem('leaklock.musicVolume') ?? 20); } catch {}
+          // 各技の2秒間の実効音量を基準に、曲と同程度にそろえる。
+          const trim = {firewall:0.50, mfa:0.72, sweep:0.63, zeroday:0.56, soc:0.50,
+            zerotrust:0.46, encrypt:0.66, restore:0.48, blackbox:0.38, deepfake:0.48};
+          level.gain.value = (Number.isFinite(volume) ? Math.max(0, Math.min(1, volume / 100)) : 0.2)
+            * (trim[args[0]] ?? 0.45);
+          connect.call(this, level);
+          return level.connect(target);
+        };
+        return original.apply(this, args);
+      } finally {
+        if (saved) Object.defineProperty(proto, 'connect', saved);
+        else delete proto.connect;
+      }
+    };
+  }
+})();
+</script>
 </body>
 </html>
