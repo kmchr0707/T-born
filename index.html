@@ -96,6 +96,7 @@
 <script src="js/data.js"></script>
 <script src="js/ai_text.js"></script>
 <script src="js/game.js"></script>
+<script src="js/ult_show.js"></script>
 <dialog id="gallery" aria-labelledby="galleryTitle">
   <div class="guide-head">
     <h2 id="galleryTitle">図鑑：敵　<span id="discovered"></span></h2>
@@ -113,7 +114,11 @@
   <dl></dl>
 </dialog>
 <script src="js/ui.js"></script>
-<!-- チュートリアル・通常ステージのBGM（assets/audio/stage-bgm.wav） -->
+<!-- BGM（assets/audio/）。上から中ボス・ラスボス・チュートリアルと通常ステージ -->
+<!-- Hex Pursuit -->
+<audio id="midMusic" loop preload="none" src="assets/audio/mid-bgm-hex-pursuit.wav"></audio>
+<!-- Null Throne -->
+<audio id="finalMusic" loop preload="none" src="assets/audio/final-bgm-null-throne.wav"></audio>
 <audio id="stageMusic" loop preload="none" src="assets/audio/stage-bgm.wav"></audio>
 <script src="js/music.js"></script>
 </body>

@@ -1,6 +1,9 @@
-// LEAK/LOCK のBGM（チュートリアル・通常ステージで流す。中ボスとボスでは止める）。
+// LEAK/LOCK のBGM（通常ステージ・中ボス・ラスボスで曲を切り替える）と、BGM音量の設定。
 (() => {
-  const music = document.getElementById('stageMusic');
+  const normal = document.getElementById('stageMusic');
+  const mid = document.getElementById('midMusic');
+  const final = document.getElementById('finalMusic');
+  let music = normal;
   const game = document.getElementById('game');
   const box = document.getElementById('mbox');
   const key = 'leaklock.musicVolume';
@@ -10,21 +13,27 @@
     if (Number.isInteger(saved) && saved >= 0 && saved <= 100) volume = saved;
   } catch {}
   music.volume = volume / 100;
-  let playing = false;
+
   function syncMusic() {
     const s = window.LL_DEBUG?.S;
     // 練習中にはボス属性が変わるため、元のステージ定義で判定する。
     const stage = s && window.LL_DATA.stages[s.idx];
-    if (!stage || stage.mid || stage.boss || game.hidden || s.over) {
+    if (!stage || game.hidden || s.over) {
       music.pause();
       if (music.currentTime) music.currentTime = 0;
       return;
     }
+    const next = stage.boss ? final : stage.mid ? mid : normal;
+    if (music !== next) {
+      music.pause();
+      if (music.currentTime) music.currentTime = 0;
+      music = next;
+      music.volume = volume / 100;
+    }
     if (!volume || document.hidden || box.querySelector('#pR, #setForm') && !document.getElementById('modal').hidden) {
       music.pause();
-    } else if (music.paused && !playing) {
-      playing = true;
-      music.play().catch(() => {}).finally(() => { playing = false; });
+    } else if (music.paused) {
+      music.play().catch(() => {});
     }
   }
   const observer = new MutationObserver(() => {
