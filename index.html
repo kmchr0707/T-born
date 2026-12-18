@@ -27,7 +27,7 @@
       <button id="tMemo" hidden>先輩のメモ</button>
       <button id="tSettings">設定</button>
     </nav>
-    <button type="button" id="menuSongToggle" style="margin-top:12px;font-size:13px">♪ BGMを再生</button>
+    <button type="button" hidden id="menuSongToggle" style="margin-top:12px;font-size:13px">♪ BGMを再生</button>
   </div>
 </section>
 
@@ -44,7 +44,7 @@
 
   <main class="play">
     <section class="board" id="board">
-      <section id="mission" hidden aria-label="作戦状況">
+      <div class="battle-info"><section id="mission" hidden aria-label="作戦状況">
         <div><b id="missionGoal"></b><strong id="waveIndex"></strong></div>
         <div><span id="waveNext"></span><b id="bossStatus" hidden></b></div>
       </section>
@@ -54,14 +54,15 @@
         <div><b id="phase">警戒中</b><div id="advice"></div></div>
         <strong id="total">防御成功 0 回</strong>
       </div>
-      <div id="routeNotice" role="status"></div>
+      <div class="notices"><div id="routeNotice" role="status"></div>
       <div id="placeHint" role="status" hidden></div>
+      <p class="mapnote" id="mapnote"></p></div></div>
       <div class="map-area">
       <div class="map-canvas"><svg id="map" viewBox="0 0 1000 560" role="img" aria-label="ネットワークマップ"></svg>
       <svg id="impacts" viewBox="0 0 1000 560" aria-hidden="true"></svg></div>
       </div>
       <ol class="feed" id="feed"></ol>
-      <p class="mapnote" id="mapnote"></p>
+
     </section>
     <aside class="side">
       <div class="card alerts">
@@ -129,35 +130,21 @@
 (() => {
   const song = document.getElementById('menuSong');
   const title = document.getElementById('title');
-  const button = document.getElementById('menuSongToggle');
-  let enabled = true;
   try {
-    enabled = localStorage.getItem('leaklock.menuMusic') !== 'off';
     const value = Number(localStorage.getItem('leaklock.musicVolume') ?? 20);
     song.volume = value >= 0 && value <= 100 ? value / 100 : 0.2;
   } catch { song.volume = 0.2; }
-  function label() {
-    button.textContent = !song.volume ? '♪ BGM音量 0%（設定で変更）' :
-      song.paused ? '♪ BGMを再生' : 'Ⅱ メニューBGMを停止';
-    button.disabled = !song.volume;
-  }
   function sync() {
-    if (!enabled || !song.volume || title.hidden || document.hidden) {
+    if (!song.volume || title.hidden || document.hidden) {
       song.pause();
       if (title.hidden && song.currentTime) song.currentTime = 0;
     } else if (song.paused) {
-      song.play().catch(label);
+      song.play().catch(() => {});
     }
-    label();
   }
-  button.addEventListener('click', () => {
-    enabled = song.paused;
-    try { localStorage.setItem('leaklock.menuMusic', enabled ? 'on' : 'off'); } catch {}
-    sync();
-  });
-  document.addEventListener('click', e => {
-    if (!title.hidden && e.target !== button && song.paused) sync();
-  });
+  // 自動再生が制限された場合は最初の操作で再試行する。
+  document.addEventListener('click', sync);
+  document.addEventListener('keydown', sync);
   document.addEventListener('input', e => {
     if (e.target.id !== 'musicVolume') return;
     song.volume = e.target.valueAsNumber / 100;
@@ -165,8 +152,7 @@
   });
   new MutationObserver(sync).observe(title, {attributes:true, attributeFilter:['hidden']});
   document.addEventListener('visibilitychange', sync);
-  song.addEventListener('playing', label);
-  song.addEventListener('pause', label);
+
   sync();
 })();
 </script>
