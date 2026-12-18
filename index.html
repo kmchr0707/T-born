@@ -71,7 +71,7 @@
         <ul id="hints" class="hints"></ul>
       </div>
       <div class="card">
-        <div class="guide-head"><h2>守り</h2><button type="button" id="mapZoom" aria-controls="map" aria-pressed="false">地図拡大</button><button id="openGuide" aria-haspopup="dialog">守りの対応表</button></div>
+        <div class="guide-head"><h2>守り</h2><button type="button" id="mapZoom" aria-controls="map" aria-pressed="false">地図拡大</button><div id="commandPages" hidden><button aria-label="前の守り">‹</button><span></span><button aria-label="次の守り">›</button></div><button id="openGuide" aria-haspopup="dialog">守りの対応表</button></div>
         <div id="actions" class="actions"></div>
       </div>
       <div class="card" id="ultCard" hidden>
@@ -208,6 +208,38 @@
     area.scrollIntoView({block:'nearest'});
   };
   matchMedia('(max-width:900px)').addEventListener('change', () => zoom(false));
+})();
+</script><script>
+(() => {
+  const list = document.getElementById('actions');
+  const pager = document.getElementById('commandPages');
+  const prev = pager.querySelector('button:first-child');
+  const next = pager.querySelector('button:last-child');
+  let page = 0, stage, target;
+  function update() {
+    const buttons = [...list.querySelectorAll('button[data-a]')];
+    const cols = Math.max(2, Math.floor(list.clientWidth / 142));
+    const count = cols * (matchMedia('(max-height:700px)').matches ? 1 : 2);
+    const pages = Math.ceil(buttons.length / count);
+    if (stage !== window.LL_DEBUG?.S) { stage = window.LL_DEBUG?.S; page = 0; target = null; }
+    const focus = buttons.findIndex(b => b.classList.contains('lesson-target'));
+    const id = buttons[focus]?.dataset.a;
+    if (id && id !== target) page = Math.floor(focus / count);
+    target = id;
+    page = Math.max(0, Math.min(page,pages - 1));
+    pager.hidden = pages <= 1;
+    list.style.setProperty('--columns',cols);
+    buttons.forEach((b,i) => b.classList.toggle('off-page',Math.floor(i/count) !== page));
+    prev.disabled = page === 0;
+    next.disabled = page >= pages - 1;
+    pager.querySelector('span').textContent = (page+1) + '/' + pages;
+  }
+  prev.onclick = () => { page--; update(); };
+  next.onclick = () => { page++; update(); };
+  new MutationObserver(update).observe(list,{childList:true});
+  new ResizeObserver(update).observe(list);
+  window.addEventListener('resize',update);
+  update();
 })();
 </script></body>
 </html>
