@@ -102,6 +102,7 @@
   </div>
   <div class="catalog"><div id="collection"></div><article id="profile" aria-live="polite"></article></div>
   <small id="saveNote"></small>
+  <small id="musicCredit" style="display:block;opacity:.7">BGM「Breach（DARK MIX）」は、ChatGPT（OpenAI）が本作向けに作曲し、プログラムで音を合成しました。</small>
   <small style="display:block;opacity:.7">キャラクターイラスト：ChatGPT（OpenAI）の画像生成AIを使用して制作</small>
   <small style="display:block;opacity:.7">予兆の「町の声」とゲームオーバー時の「アオイ先輩のひとこと」：Adaption（AutoScientist）で学習したAIが書いた文（AIの印つき）</small>
 </dialog>
@@ -884,6 +885,11 @@
         try { localStorage.setItem(key, String(volume)); } catch {}
       };
       slider.onchange = e => e.stopPropagation();
+      const credit = document.getElementById('musicCredit');
+      const source = document.createElement('small');
+      source.style.display = 'block';
+      source.textContent = credit.textContent;
+      field.append(source);
       form.append(field);
     }
     syncMusic();
