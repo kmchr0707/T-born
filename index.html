@@ -482,13 +482,15 @@
       osc.stop(start + duration);
     }
     if (defense === 'place') {
-      // 低い打撃、留め具、鋼の盾の残響。
-      tone(0, 156, 55, 0.36, 0.23, 'triangle');
-      tone(0, 310, 111, 0.16, 0.085, 'triangle');
-      tone(0.083, 242, 92, 0.28, 0.16, 'triangle');
-      tone(0.084, 960, 460, 0.065, 0.045, retro ? 'square' : 'triangle');
-      [196,294,392,809].forEach((hz,i) =>
-        tone(0.09 + i*0.022, hz, hz*0.99, 0.52-i*0.052, 0.088/(i+1), retro && i===1 ? 'square' : 'sine'));
+      // 着地 → システム起動 → レトロな完了音
+      tone(0, 218, 74, 0.21, 0.28, 'triangle');
+      tone(0.005, 425, 292, 0.1, 0.11, 'sine');
+      tone(0.009, 116, 80, 0.24, 0.12, 'sine');
+      tone(0.055, 1240, 806, 0.054, 0.075, 'triangle');
+      tone(0.067, 110, 420, 0.29, 0.16, 'triangle');
+      [392,523.25,784].forEach((hz,i) =>
+        tone(0.105 + i*0.052, hz, hz, 0.235, retro ? 0.057 : 0.11, retro ? 'square' : 'sine'));
+      tone(0.265, 1046.5, 1046.5, 0.135, 0.094, 'sine');
     } else if (defense === 'break') {
       const offset = Math.max(0, lastClear + 0.24 - now);
       tone(offset, 175, 43, 0.45, 0.23, 'triangle');
