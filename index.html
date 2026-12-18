@@ -441,7 +441,105 @@
   };
 
   // 描画し直されるマップとは別のSVGに、同じ座標で短い演出を重ねる。
+  let audio, lastClear = -Infinity, effectsVolume = 25;
+  const effectsKey = 'leaklock.effectsVolume';
+  try {
+    const saved = Number(localStorage.getItem(effectsKey) ?? 25);
+    if (Number.isInteger(saved) && saved >= 0 && saved <= 100) effectsVolume = saved;
+  } catch {}
+  function enableSound() {
+    if (!window.AudioContext || !effectsVolume) return;
+    try {
+      audio ??= new AudioContext();
+      if (audio.state === 'suspended') audio.resume().catch(() => {});
+    } catch {}
+  }
+  const styleKey = 'leaklock.effectsStyle';
+  let retro = true;
+  try { retro = localStorage.getItem(styleKey) !== 'digital'; } catch {}
+  function effect(clear) {
+    if (!audio || !effectsVolume || document.hidden) return;
+    const now = audio.currentTime;
+    if (clear && now - lastClear < 0.09) return;
+    if (clear) lastClear = now;
+    function tone(delay, from, to, duration, level, wave) {
+      const start = now + delay;
+      const osc = audio.createOscillator(), gain = audio.createGain();
+      osc.type = wave || (clear ? 'triangle' : 'sine');
+      osc.frequency.setValueAtTime(from, start);
+      osc.frequency.exponentialRampToValueAtTime(to, start + duration);
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(level * effectsVolume / 100, start + (retro ? 0.004 : 0.005));
+      gain.gain.exponentialRampToValueAtTime(0.00001, start + duration);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(start);
+      osc.stop(start + duration);
+    }
+    if (retro && clear) {
+      [987.77,740,587.33,493.88,370,293.66,246.94,185].forEach((hz,i) =>
+        tone(0.035*i, hz, hz, 0.107, 0.057, 'square'));
+      tone(0, 220, 40, 0.35, 0.2, 'triangle');
+    } else if (retro) {
+      tone(0, 587.33, 587.33, 0.06, 0.05, 'square');
+      tone(0.036, 880, 880, 0.075, 0.046, 'square');
+    } else if (clear) {
+      tone(0, 1240, 510, 0.12, 0.20);
+      tone(0.045, 830, 165, 0.22, 0.22);
+    } else tone(0, 620, 795, 0.085, 0.13);
+  }
+  // 文字の早送りや戻る操作では鳴らさない
+  let pendingAdvance;
+  function watchAdvance(event) {
+    pendingAdvance?.();
+    if (event.type === 'keydown' && !['Enter',' ','ArrowRight'].includes(event.key)) return;
+    enableSound();
+    const page = byId('modal').hidden ? null : byId('bPage');
+    const state = window.LL_DEBUG.S;
+    const step = state?.tut;
+    if (event.type === 'click' && event.target.closest('#bBack')) return;
+    if (!page && (step == null || step < 0 || byId('tutNext').hidden)) return;
+    const check = () => {
+      if (pendingAdvance !== check) return;
+      pendingAdvance = null;
+      if (page ? page !== byId('bPage') || byId('modal').hidden :
+          state === window.LL_DEBUG.S && state.tut > step) effect(false);
+    };
+    pendingAdvance = check;
+    setTimeout(check, 0);
+  }
+  document.addEventListener('click', watchAdvance, true);
+  document.addEventListener('keydown', watchAdvance, true);
+  new MutationObserver(() => {
+    const form = byId('setForm');
+    if (!form || byId('effectsVolume')) return;
+    const field = document.createElement('fieldset');
+    field.innerHTML = '<legend>効果音量</legend><input id="effectsVolume" aria-label="効果音量" type="range" min="0" max="100"> <output for="effectsVolume"></output>';
+    const slider = field.querySelector('input'), output = field.querySelector('output');
+    slider.value = effectsVolume;
+    output.value = effectsVolume + '%';
+    slider.oninput = () => {
+      effectsVolume = slider.valueAsNumber;
+      output.value = effectsVolume + '%';
+      try { localStorage.setItem(effectsKey, String(effectsVolume)); } catch {}
+    };
+    slider.onchange = e => { e.stopPropagation(); enableSound(); effect(false); };
+    const style = document.createElement('div');
+    style.innerHTML = '<label>効果音の種類 <select id="effectsStyle"><option value="retro">レトロ冒険風</option><option value="digital">元の電子音</option></select></label>';
+    const choice = style.querySelector('select');
+    choice.value = retro ? 'retro' : 'digital';
+    choice.onchange = e => {
+      e.stopPropagation();
+      retro = choice.value === 'retro';
+      try { localStorage.setItem(styleKey, choice.value); } catch {}
+      enableSound();
+      effect(false);
+    };
+    field.append(style);
+    form.append(field);
+  }).observe(byId('mbox'), {childList:true});
+
   function impact(key, node, win) {
+    if (win) effect(true);
     if (!node) return;
     const svg = (name, attributes) => {
       const el = document.createElementNS('http://www.w3.org/2000/svg', name);
