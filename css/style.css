@@ -617,3 +617,31 @@ button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
 .ai-voice b,.ai-advice b span{display:inline-block;margin:0 6px 0 4px;padding:0 5px;border:1px solid #b18cff;border-radius:4px;color:#b18cff;font:700 10px/1.5 var(--mono);vertical-align:1px}
 .ai-advice{margin:10px 0;padding:10px 12px;border-left:3px solid #b18cff;background:rgba(177,140,255,.08)}
 .ai-advice p{margin:.4em 0 0}
+
+/* ===== チュートリアル改善（data.js の rules.v2）===== */
+/* bigGuide：先輩AOIの吹き出しを大きく。「」の言葉（技名・場所）は金色 */
+.guide2 .tutbox{max-width:780px;grid-template-columns:76px minmax(0,1fr);gap:16px;padding:16px 20px;border-width:2px;box-shadow:0 0 36px #2ef2c055}
+.guide2 .tutbox b{font-size:15px;letter-spacing:.04em}
+.guide2 .tutbox p{font-size:21px;font-weight:700;line-height:1.6;color:#fff;margin:6px 0 10px}
+.guide2 .tutbox p em.kw{font-style:normal;color:var(--gold)}
+.guide2 .tutbox button{font-size:16px;padding:8px 22px}
+.guide2 .face svg{width:76px;height:76px}
+@media(max-width:900px){
+  .guide2 .tutbox{grid-template-columns:44px minmax(0,1fr);gap:10px;padding:10px 12px}
+  .guide2 .tutbox p{font-size:16px;margin:2px 0 6px}
+  .guide2 .face svg{width:44px;height:44px}
+}
+/* softTips：止めない「ひとこと」 */
+#says{position:fixed;left:16px;bottom:16px;z-index:6;display:flex;flex-direction:column;gap:6px;max-width:min(380px,calc(100vw - 32px));pointer-events:none}
+.tut:not([hidden])~#says{bottom:190px}
+#says .say{pointer-events:auto;display:grid;grid-template-columns:36px 1fr;gap:8px;align-items:center;text-align:left;padding:7px 10px;min-height:0;background:#071116f2;border:1px solid var(--lock);border-left:4px solid var(--gold);color:var(--ink);font-size:15px;line-height:1.45;box-shadow:0 0 20px #0008;opacity:.96}
+#says .say b{display:block;font:700 12px var(--mono);color:var(--lock)}
+#says .say small{display:block;margin-top:2px;font-size:12px;color:var(--gold)}
+#says .sface svg,#says .sface img{width:36px;height:36px;display:block}
+@media(max-width:900px){#says{left:8px;right:8px;bottom:calc(var(--abar,202px) + 8px)}#says .say{font-size:14px}}
+/* 先輩のメモ */
+.mbox dl.memo{margin:0}
+.mbox dl.memo dt{font-weight:700;color:var(--gold);margin-top:12px}
+.mbox dl.memo dd{margin:4px 0 0}
+/* AIのひとことの「続きを読む」 */
+.ai-advice details summary{cursor:pointer;color:#b18cff;font-size:13px;margin-top:4px}

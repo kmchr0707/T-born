@@ -3,6 +3,10 @@
 {
 const D = window.LL_DATA;
 const R = D.rules;
+// チュートリアル改善（data.js の rules.v2）。項目ごとに false / 0 にすると、その部分だけ前の形に戻る
+const V2 = R.v2 || {};
+if (V2.extraSec) D.stages.forEach(s => { if (!s.tutorial) s.time += V2.extraSec; }); // 本番を長くする
+if (V2.tutorial) D.stages.forEach(s => { if (s.tutorial && s.v2) Object.assign(s, s.v2); }); // 自由に守る時間を長くしたチュートリアル
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ACT = Object.fromEntries(D.actions.map(a => [a.id, a]));
@@ -40,19 +44,22 @@ const warnSec = () => S.st.tutorial ? Math.max(3, DIFF[CFG.diff].warn + LV().war
 const edgeSec = () => R.edgeSec * DIFF[CFG.diff].edge * LV().edge;
 const reduceMotion = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 // 文字を少しずつ出す（もう一度押すと全部表示）
+// rules.v2.bigGuide のときは、出し終わったら「」の言葉（技名や場所）に色をつける
+const typeDone = (el, text) => { if (V2.bigGuide) el.innerHTML = esc(text).replace(/「([^」]+)」/g, '<em class="kw">「$1」</em>'); else el.textContent = text; };
 function typeText(el, text) {
   clearInterval(typeText.tm); typeText.tm = 0; typeText.el = el; typeText.full = text;
-  if (reduceMotion()) { el.textContent = text; return; }
+  if (reduceMotion()) { typeDone(el, text); return; }
   let i = 0; el.textContent = "";
-  typeText.tm = setInterval(() => { i += 2; el.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typeText.tm); typeText.tm = 0; } }, 22);
+  typeText.tm = setInterval(() => { i += 2; el.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typeText.tm); typeText.tm = 0; typeDone(el, text); } }, 22);
 }
-function typeSkip() { if (!typeText.tm) return false; clearInterval(typeText.tm); typeText.tm = 0; typeText.el.textContent = typeText.full; return true; }
+function typeSkip() { if (!typeText.tm) return false; clearInterval(typeText.tm); typeText.tm = 0; typeDone(typeText.el, typeText.full); return true; }
 // 下からふわっと出す
 function pop(el, delay) {
   if (!el || !el.animate || reduceMotion()) return;
   el.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: delay || 0, easing: "ease-out", fill: "backwards" });
 }
 document.body.classList.toggle("scan", CFG.scan);
+document.body.classList.toggle("guide2", !!V2.bigGuide);
 
 // 本編は各WAVEの待ち行列から、受け持てる分だけ予兆に移す。
 // 既存のスケジュールを追記式にして敵の番号・図鑑・ログの対応を保つ。
@@ -99,7 +106,11 @@ function startWave(index) {
   fillWave();
 }
 // 予兆の間隔：始めはゆっくり、時間がたつほど短くなる（data.js の rules.spawnGap ＝ [始め, 終わり] 秒、＋0〜2秒のゆらぎ）
+// rules.v2.rush：真ん中あたりの10秒は「ラッシュ」。予兆がつづけて来る
+const rushAt = () => S.st.time * 0.55;
+const inRush = () => V2.rush && !S.st.tutorial && S.t >= rushAt() && S.t < rushAt() + 10;
 function spawnGap() {
+  if (inRush()) return 1 + Math.random();
   const [a, b] = R.spawnGap || [5, 2.5], p = Math.min(1, S.t / S.st.time);
   return a + (b - a) * p + Math.random() * 2;
 }
@@ -129,8 +140,10 @@ const AI = window.LL_AI || { hints: [], advice: [] };
 const pickOne = l => l.length ? l[Math.floor(Math.random() * l.length)] : null;
 // 予兆に添える「町の声」：同じ敵・同じステージ・同じ入口の文を優先する
 function aiHint(enemy, at) {
-  const same = AI.hints.filter(h => h.enemy === enemy && h.stage === S.st.id && (!h.places || !h.places.length || h.places.includes(S.st.id)));
+  // rules.v2.aiNoRepeat：同じ文は1ステージに1回まで（本番が長くなって、同じ文がくり返し出ないように）
+  const same = AI.hints.filter(h => h.enemy === enemy && h.stage === S.st.id && (!h.places || !h.places.length || h.places.includes(S.st.id)) && !(V2.aiNoRepeat && S.aiUsed && S.aiUsed.has(h.text)));
   const h = pickOne(same.filter(h => h.at === at)) || pickOne(same.filter(h => !h.at));
+  if (h && S.aiUsed) S.aiUsed.add(h.text);
   return h ? h.text : "";
 }
 // ゲームオーバーのときのアオイ先輩のひとこと：負けた理由と最後に漏らした敵が同じ文を優先する
@@ -165,6 +178,7 @@ function fillWave() {
 function waveProgress() {
   const st = S.st;
   if (S.t >= st.time) return finish(); // 制限時間を守り切った
+  if (V2.rush && !S.rushShown && S.t >= rushAt()) { S.rushShown = true; waveToast("ラッシュ！", "10秒間、予兆がつづけて来るよ"); }
   const phase = Math.min(st.waves.length - 1, Math.floor(S.t / (st.time / st.waves.length)));
   if (phase > S.wave) {
     // 止めずに次の区切りへ。説明は練習とステージ前の説明で済ませる
@@ -223,7 +237,9 @@ function newStage(idx, opts) {
     avail: unlockedUpTo(idx), ults: ultsUpTo(idx), fx: [], fxNode: null, results: {}, readyAt: {}, introduced: new Set(), explained: new Set(), queue: [], tut: st.tutorial ? 0 : -1, userPause: false, mapNote: "", nextCrack: st.crackEvery || 0, dirty: true
   };
   st.nodes.forEach(n => (S.placed[n.id] = []));
+  S.aiUsed = new Set();
   if (drill) { S.script = buildDrill(idx, keys); S.budget = R.budgetMax; }
+  else if (st.tutorial && V2.tutorial && D.tutorialV2) S.script = D.tutorialV2; // 新しいチュートリアルの台本
   S.feeAcc = 0; S.feePaid = 0; S.dropped = 0;
   if (!st.tutorial && carrySave && carrySave.idx === idx && carrySave.n > 0) {
     S.budget = Math.min(R.budgetMax, S.budget + carrySave.n);
@@ -236,7 +252,7 @@ function newStage(idx, opts) {
   if (st.crackEvery) addCracks();
   if (drill) addLog("info", "練習中：新しい守りを一つずつ試してみよう。ここでは情報が漏れても負けにならず、維持費やクールタイムもかからない。");
   else if (carryLeak > 0 && idx > 1) addLog("info", `前のステージで漏れた情報（${carryLeak}）が、この町のどこかで悪用されようとしている。漏洩は一度で終わらない。`);
-  if (!drill) addLog("info", st.intro + (st.tutorial ? "　25秒間守ろう。" : "　" + st.goal));
+  if (!drill) addLog("info", st.intro + (st.tutorial ? `　${st.time}秒間守ろう。` : "　" + st.goal));
   closeModal();
   $("title").hidden = true; $("game").hidden = false;
   showTut();
@@ -417,16 +433,56 @@ function meet(key) { if (!metFoes.has(key)) { metFoes.add(key); store.set("foes"
 // 必要になった瞬間に出す説明（ゲーム中に一度だけ）
 const shownTips = new Set();
 const taught = new Set(); // きっかけで説明した守り（ゲーム中に一度だけ）
+// ===== 止めない「ひとこと」と先輩のメモ（rules.v2.softTips） =====
+// ゲームを止めずに、画面のはしに数秒だけ出す。押すと、くわしい説明（ここだけゲームが止まる）
+const AOI_FACE = `<svg viewBox="0 0 60 60" aria-hidden="true"><rect width="60" height="60" fill="#04090c" stroke="#2ef2c0"/><path d="M10 58 Q10 30 30 12 Q50 30 50 58 Z" fill="#0d1f26" stroke="#2ef2c0" stroke-width="1.5"/><ellipse cx="30" cy="38" rx="11" ry="13" fill="#04090c"/><rect x="22" y="34" width="6" height="3" fill="#2ef2c0"/><rect x="32" y="34" width="6" height="3" fill="#2ef2c0"/></svg>`;
+// 先輩アオイの説明（tips）のうち、同じ内容を短い「ひとこと」（data.js の says）で出すもの
+const SAY_OF = { leak: "info", lowWork: "work", spent: "spent" };
+const MEMO_ON = !!(V2.softTips || V2.tutorial);
+const saidOnce = new Set(); // ページを開いている間、同じひとことは1回だけ
+function say(text, head, more, foe) {
+  if (!V2.softTips) return;
+  let box = $("says");
+  if (!box) { box = document.createElement("div"); box.id = "says"; box.setAttribute("aria-live", "polite"); document.body.append(box); }
+  const el = document.createElement("button");
+  el.type = "button"; el.className = "say";
+  el.innerHTML = `<span class="sface">${foe ? foeArt(foe, 44) : AOI_FACE}</span><span><b>先輩アオイ</b>${esc(text)}${more ? "<small>押すとくわしく ▶</small>" : ""}</span>`;
+  el.onclick = () => { el.remove(); if (more) memoPage(head || text, more); };
+  box.prepend(el);
+  while (box.children.length > 2) box.lastChild.remove();
+  pop(el, 0);
+  setTimeout(() => el.remove(), more ? 7000 : 5000);
+}
+function sayOnce(key, more) {
+  if (!V2.softTips || !S || S.over || saidOnce.has(key) || !(D.says && D.says[key])) return;
+  saidOnce.add(key); say(D.says[key], D.says[key], more);
+}
+// くわしい説明を1枚だけ見せる（閉じるとゲームにもどる）
+function memoPage(head, text) {
+  if (brief) return;
+  brief = { pages: [`<h4>先輩アオイのメモ</h4><h3>${esc(head)}</h3><p>${esc(text)}</p>`], i: 0, goLabel: "続ける" };
+  showBrief();
+}
+// 先輩のメモ：チュートリアルで省いた説明と、本番の説明をまとめて読める（タイトルと一時停止から）
+function showMemo(ret) {
+  const items = (D.memo || []).concat(Object.values(D.tips || {}), D.budgetTip ? [D.budgetTip] : []);
+  modal(`<h3>先輩のメモ</h3><p><small>遊びながら覚えたことを、ここでいつでも読み返せるよ。</small></p>
+    <dl class="memo">${items.map(m => `<dt>${esc(m.head)}</dt><dd>${esc(m.text)}</dd>`).join("")}</dl>
+    <div class="row"><button class="ok" id="mBack">もどる</button></div>`);
+  $("mBack").onclick = () => (ret ? ret() : closeModal());
+}
 function tip(id, extra) {
   const T = D.tips && D.tips[id];
   if (!T || !S || S.st.tutorial || shownTips.has(id)) return;
   if (T.need && !S.avail.has(T.need)) return;
   shownTips.add(id);
+  if (V2.softTips) { if (!SAY_OF[id]) say(T.head, T.head, T.text); return; } // 止めずに「ひとこと」で出す（同じ内容のひとことがあるものは sayOnce が出す）
   S.queue.push([`<h4>先輩アオイより</h4><h3>${esc(T.head)}</h3><p>${esc(T.text)}</p>`, ...(extra || [])]);
 }
 // 説明と、それに関係する守りのページ（守りはまだ説明していないときだけ）
 function teach(id, act, head) {
   if (S.st.tutorial) return;
+  if (V2.softTips) return tip(id);
   const before = S.queue.length; tip(id);
   const pg = S.st.tutorial || taught.has(act) ? [] : explainAct(act, head);
   if (pg.length) taught.add(act);
@@ -500,6 +556,11 @@ function introCheck() {
     newCounters(S.st, key).filter(id => !S.explained.has(id)).forEach(id => {
       pages.push(actPage(ACT[id], `${D.enemies[key].name}に効く、新しい守り`)); S.explained.add(id);
     });
+    if (pages.length && V2.softTips) { // 止めずに、名前と効く守りだけを「ひとこと」で出す。押すとくわしい説明
+      const e = D.enemies[key], fix = fixFor(key);
+      say(`${D.says.newFoe}「${e.name}」には ${fix.split("、")[0]}`, e.name, `${e.method} ${e.trait || ""}　効く守り：${fix}`, key);
+      continue;
+    }
     if (pages.length) { brief = { pages, i: 0, goLabel: "続ける" }; showBrief(); return; }
   }
 }
@@ -614,6 +675,7 @@ function consume(how) {
   }
   S.mapNote = `${nm(ACT[how])}は敵を止めて外れた。また来たら置き直そう。`;
   S.mapDirty = S.dirty = true;
+  sayOnce("spent", D.tips.spent.text);
   tip("spent");
 }
 function leak(amount, enemyKey, extra) {
@@ -628,6 +690,7 @@ function leak(amount, enemyKey, extra) {
   S.info = Math.max(0, S.info - n);
   S.leaked += n;
   addLog("leak", `${e.name}：${extra || e.win}（情報 -${n}）`, e.term, undefined, { key: enemyKey, n });
+  sayOnce("info", D.tips.leak.text);
   tip("leak");
   flash();
 }
@@ -719,6 +782,7 @@ function payFees() {
     gone.push(`${nm(ACT[x.a])}${x.nid ? `（${node(x.nid).name}）` : ""}`);
   }
   S.budget -= due; S.feePaid += due;
+  sayOnce("fee", D.budgetTip.text);
   if (gone.length) {
     S.dropped += gone.length;
     addLog("info", `維持費が払えず、${gone.join("、")}が外れた。守りを置きすぎると、予算が続かない。`);
@@ -731,6 +795,7 @@ function budgetTip() {
   const T = D.budgetTip;
   if (!T || shownTips.has("budget") || S.st.tutorial) return;
   shownTips.add("budget");
+  if (V2.softTips) return sayOnce("fee", T.text);
   S.queue.push([`<h4>先輩アオイより</h4><h3>${esc(T.head)}</h3><p>${esc(T.text)}</p>`]);
 }
 const mark = (nid, a) => { S.placedAt = S.placedAt || {}; S.placedAt[nid + ":" + a] = S.t; };
@@ -780,6 +845,7 @@ function tick(dt) {
   Object.values(S.placed).forEach(l => l.forEach(a => { if (!(a === "door" && on("firewall"))) up += ACT[a].upkeep || 0; }));
   S.globals.forEach(a => (up += ACT[a].upkeep || 0));
   S.work = Math.min(R.work, S.work + (R.workRegen - up) / 10 * dt);
+  if (S.work < R.work - 3) sayOnce("work", D.tips.lowWork.text);
   S.bAcc += dt * incomeRate();
   if (S.bAcc >= regenSec()) { S.bAcc -= regenSec(); if (S.budget < R.budgetMax) { S.budget++; S.dirty = true; } }
   if (!st.tutorial && R.feeEvery) { S.feeAcc += dt; if (S.feeAcc >= R.feeEvery) { S.feeAcc -= R.feeEvery; payFees(); } }
@@ -842,11 +908,21 @@ function gameOver() {
   const lastLeak = S.log.filter(l => l.type === "leak" && l.key).at(-1);
   const aiTip = aiAdvice(S.info <= 0 ? "info" : "work", lastLeak && lastLeak.key);
   modal(`<h3>GAME OVER</h3><p>${esc(why)}　（${clock(S.t)} まで耐えた）</p>
-    ${aiTip ? `<div class="ai-advice" title="Adaption（AutoScientist）で学習したAIが書いた文"><b>アオイ先輩のひとこと<span>AI</span></b><p>${esc(aiTip)}</p></div>` : ""}
+    ${aiTip ? `<div class="ai-advice" title="Adaption（AutoScientist）で学習したAIが書いた文"><b>アオイ先輩のひとこと<span>AI</span></b>${aiShort(aiTip)}</div>` : ""}
     <div class="town"><b>その後の町</b><br>${esc(S.st.town.big)}</div>
     <div class="row"><button class="ok" id="mR">やり直す</button><button id="mT">タイトルへ</button></div>`);
   $("mR").onclick = () => newStage(S.idx);
   $("mT").onclick = showTitle;
+}
+
+// AIのひとことを rules.v2.aiShort 文字くらいまで出し、残りは「続きを読む」にする（文の切れ目で切る。0 なら全文）
+function aiShort(text) {
+  const n = V2.aiShort;
+  if (!n || text.length <= n + 15) return `<p>${esc(text)}</p>`;
+  const ends = [...text.matchAll(/[。！？!?]/g)].map(m => m.index + 1).filter(i => i < text.length);
+  const cut = ends.filter(i => i <= n + 15).pop() || ends[0];
+  if (!cut) return `<p>${esc(text)}</p>`;
+  return `<p>${esc(text.slice(0, cut))}</p><details><summary>続きを読む</summary><p>${esc(text.slice(cut))}</p></details>`;
 }
 
 // 守りや必殺技の名前（振り返り用）
@@ -969,7 +1045,7 @@ function clickNode(id) {
   if (!a.target.includes(n.kind)) { S.mapNote = `${nm(a)}は${n.name}には置けない。`; S.dirty = true; return; }
   if (tw && tw.at && tw.wait === "place:" + a.id && id !== tw.at) { S.mapNote = `練習では「${node(tw.at).name}」に置いてみよう。`; S.dirty = true; return; }
   if (coolLeft(a.id) > 0) { S.mapNote = `${nm(a)}はクールタイム中。あと${Math.ceil(coolLeft(a.id))}秒で使える。`; S.dirty = true; return; }
-  if (S.budget < a.cost) { S.mapNote = `予算が足りない。予算は${regenSec()}秒ごとに1回復する。`; S.dirty = true; return; }
+  if (S.budget < a.cost) { S.mapNote = `予算が足りない。予算は${regenSec()}秒ごとに1回復する。`; S.dirty = true; sayOnce("budget", D.memo[4].text); return; }
   if (a.once !== undefined) {
     S.budget -= a.cost; S.work -= a.once; startCool(a.id);
     if (a.id === "patch") { S.cracks.delete(id); S.timers.patch[id] = S.t + a.duration; S.mapNote = `${n.name}のひびをふさいだ。`; }
@@ -1037,13 +1113,18 @@ function showTut() {
   box.hidden = false; typeText($("tutText"), (S.retried === S.tut ? "うまく止められなかった。もう一度！ " : "") + t.text);
   pop(box.querySelector(".tutbox"), 0);
   $("tutNext").hidden = t.wait !== "next";
+  clearTimeout(showTut.auto);
+  if (t.wait === "auto") { // 数秒たつか、タップで次へ（ゲームは止まったまま）
+    const s0 = S, at = S.tut;
+    showTut.auto = setTimeout(() => { if (S === s0 && S.tut === at && !S.over && $("modal").hidden) { typeSkip(); S.tut++; showTut(); } }, (t.sec || 3) * 1000);
+  }
   $("tutNext").textContent = S.tut === script().length - 1 ? "はじめる" : "次へ";
   if (t.focus && $(t.focus)) $(t.focus).classList.add("focus");
 }
 function tutAdvance() {
   if (typeSkip()) return;
   const t = curTut();
-  if (t && t.wait === "next") { S.tut++; showTut(); }
+  if (t && (t.wait === "next" || t.wait === "auto")) { S.tut++; showTut(); }
 }
 $("tutNext").onclick = ev => { ev.stopPropagation(); tutAdvance(); };
 $("tut").addEventListener("click", ev => { if (!ev.target.closest("button")) tutAdvance(); });
@@ -1155,7 +1236,7 @@ function renderSide() {
   if (!drag) $("actions").innerHTML = avail().map(a => {
     const act = a.target[0] === "global" ? S.globals.has(a.id) : anyPlaced(a.id);
     const cl = Math.ceil(coolLeft(a.id)), act0 = a.target[0] === "global" && S.globals.has(a.id);
-    const dis = (cl > 0 && !act0) || S.over || (tw && (tw.wait === "next" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
+    const dis = (cl > 0 && !act0) || S.over || (tw && (tw.wait === "next" || tw.wait === "auto" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
     const fe = (R.fees || {})[a.id] && !st.tutorial ? `・維持${R.fees[a.id]}` : "";
     const cost = `予算${a.cost}${fe}` + (a.upkeep ? `・業務-${a.upkeep}` : a.once ? `・業務-${a.once}` : "");
     return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}"><span class="sk">${esc(sk(a)).replace(/・/g, "・<wbr>").replace(/（/g, "<wbr>（")}${(S.skill[a.id] || 0) >= ultNeed(a.id) ? ` <b style="color:var(--gold)">★</b>` : ""}</span>${a.skill ? `<span class="pl">${esc(a.name)}</span>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
@@ -1461,7 +1542,8 @@ document.addEventListener("keydown", ev => {
 function pauseMenu() {
   if (!S || S.over) return;
   modal(`<h3>PAUSE</h3><p>${esc(S.st.name)}　${S.st.tutorial ? "練習中" : waveName(S.st,S.wave)}</p>
-    <div class="list"><button id="pR">再開する</button><button id="pA">最初からやり直す</button><button id="pS">設定</button><button id="pT">タイトルへ</button></div>`);
+    <div class="list"><button id="pR">再開する</button><button id="pA">最初からやり直す</button>${MEMO_ON ? '<button id="pM">先輩のメモ</button>' : ""}<button id="pS">設定</button><button id="pT">タイトルへ</button></div>`);
+  if (MEMO_ON) $("pM").onclick = () => showMemo(pauseMenu);
   $("pR").onclick = closeModal;
   $("pA").onclick = () => newStage(S.idx);
   $("pS").onclick = () => settings(pauseMenu);
@@ -1528,6 +1610,7 @@ $("tStart").onclick = () => {
 $("tSelect").onclick = selectStage;
 $("tBook").onclick = showBook;
 $("tSettings").onclick = () => settings();
+if ($("tMemo")) { $("tMemo").hidden = !MEMO_ON; $("tMemo").onclick = () => showMemo(); }
 
 let sideAcc = 0;
 function loop(now) {
