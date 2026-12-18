@@ -711,3 +711,23 @@ button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
 .cutin.short{top:84px;padding:8px 16px}
 .cutin.short b{font-size:clamp(22px,3.4vw,32px)}
 .cutin.short p{display:none}
+
+/* ===== 練習と本番の区別（rules.v2.modeLabel）===== */
+#modeTag{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);white-space:nowrap}
+#modeTag b{font:800 13px var(--mono);padding:1px 8px;border-radius:3px;color:#00170f;background:var(--lock)}
+#game[data-mode="real"] #modeTag b{background:#ff3b5c;color:#fff}
+#game[data-mode="real"] #modeTag{color:#ffb3c0}
+/* 練習中はマップのふちを点線にし、すみに「練習中」と出す。本番は赤い線 */
+#game:is([data-mode="drill"],[data-mode="guide"],[data-mode="free"]) .board{border:2px dashed #2ef2c088}
+#game:is([data-mode="drill"],[data-mode="guide"],[data-mode="free"]) .board::after{content:"練習中";position:absolute;right:12px;bottom:8px;font:800 28px var(--mono);color:#2ef2c033;letter-spacing:.2em;pointer-events:none}
+#game[data-mode="real"] .board{border-top:3px solid #ff3b5c}
+.modebanner{position:absolute;left:50%;top:45%;z-index:5;transform:translate(-50%,-50%);pointer-events:none;text-align:center;padding:18px 46px;background:linear-gradient(90deg,#071116ee,#0b2a22f5,#071116ee);border:2px solid var(--lock);box-shadow:0 0 40px #2ef2c066;white-space:nowrap;animation:modeIn 2.6s ease both}
+.modebanner.real{background:linear-gradient(90deg,#1a0508ee,#3a0a12f5,#1a0508ee);border-color:#ff3b5c;box-shadow:0 0 40px #ff3b5c88}
+.modebanner small{display:block;font:700 13px var(--mono);letter-spacing:.4em;color:var(--lock)}
+.modebanner.real small{color:#ff8aa0}
+.modebanner b{display:block;font:800 clamp(28px,4.4vw,46px)/1.2 var(--mono);color:#fff}
+.modebanner span{display:block;margin-top:4px;font-size:15px;color:var(--ink)}
+@keyframes modeIn{0%{opacity:0;transform:translate(-50%,-50%) scale(1.4)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
+#bPage>p.realhead,.mbox p.realhead{font:800 22px var(--mono);color:#ff3b5c;border-left:4px solid #ff3b5c;padding:6px 12px;background:#2a070d}
+#bPage>p.realhead small,.mbox p.realhead small{display:block;font-size:13px;font-weight:400;color:var(--ink);font-family:inherit}
+@media(max-width:900px){#modeTag{font-size:11px}.modebanner{padding:12px 20px;white-space:normal;width:86%}}
