@@ -594,6 +594,16 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
 }
 // 一度止めると外れる守り（rules.singleUse）。必殺技が止めたときは外れない
 function consume(how) {
+  // 時間で効く守り（フィッシング・ドリル、パッチ・シール）も、一度止めたら効果が切れる（rules.singleUseTimed）
+  if ((R.singleUseTimed || []).includes(how) && S.timers[how]) {
+    const T = S.timers[how], nid = how === "train" ? S.st.path[0] : S.fxNode; // ドリルは机、パッチは敵が来た入口
+    if (!nid || !((T[nid] || 0) > S.t)) return;
+    delete T[nid];
+    S.mapNote = `${nm(ACT[how])}は敵を止めて効果が切れた。また来たら使い直そう。`;
+    S.mapDirty = S.dirty = true;
+    tip("spent");
+    return;
+  }
   if (!(R.singleUse || []).includes(how) || on(how)) return;
   if (ACT[how].target[0] === "global") { if (!S.globals.delete(how)) return; }
   else {
