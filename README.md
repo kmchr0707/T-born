@@ -135,15 +135,15 @@ Adaption で学習したAIの文をどこで使っているかは、下の「Ada
 
 ### 作り方
 1. ゲームのデータ（`adaption/data.json`）から学習データを作る（`adaption/gen_recap.py`・`gen_more.py`・`combine.py`、約6,400件）。学習データはすべてゲームの設定から作った文で、外部のデータや個人情報は使っていません。
-2. Adaption の AutoScientist で `Qwen/Qwen3.5-9B` を LoRA で学習する。
-3. Colab（GPU）で学習済みモデルを読み込み、130の場面について文を書かせる（`adaption/leaklock_generate_colab.ipynb`、場面の一覧は `adaption/colab_prompts.json`）。
+2. Adaption の AutoScientist で `Qwen/Qwen3-4B-Base` を LoRA で学習する（run `da58798b`、ベースモデルに対する勝率 **91.5%**）。学習データ約6,400件に、Adaption の拡張で分野の近いデータ13,500件と一般データ4,000件を足して約2万4千件にし、5回の試行で設定を調整しました。以前は `Qwen/Qwen3.5-9B`（run `49a135d9`、勝率77.5%）でした。
+3. Colab（GPU）で学習済みモデルを読み込み、130の場面について文を書かせる（`adaption/leaklock_generate_colab_4b.ipynb`、場面の一覧は `adaption/colab_prompts.json`）。
 4. `tools/build_ai_text.py` で `js/ai_text.js` に変換する。見出しや太字を外し、画面に収まる長さに切る。今のルールと合わない文（WAVE の話、敵の名前が出る予兆、ほかのステージの場所が出る文など）は落とす。
 
 ### 学習し直したモデルの文に差し替える
 ```
-python3 tools/build_ai_text.py adaption/generated/leaklock_generated_run2_fixed.json 49a135d9-2d45-4142-a021-e746ca2ddd78 0.7753
+python3 tools/build_ai_text.py adaption/generated/leaklock_generated_run3_4b.json da58798b-e655-4758-9ce1-adbfe09456f8 0.9147 Qwen/Qwen3-4B-Base
 ```
-`js/ai_text.js` だけが書き換わります。ゲーム側の変更はいりません。今入っている文は2回目の学習（run `49a135d9`、勝率77.5%）のものです。モデルが書いた元の文は `adaption/generated/leaklock_generated_run2_fixed.json` にあり、上のコマンドで今の `js/ai_text.js` がそのまま作り直せます。
+`js/ai_text.js` だけが書き換わります。ゲーム側の変更はいりません。今入っている文は3回目の学習（`Qwen/Qwen3-4B-Base`、run `da58798b`、勝率91.5%）のものです。モデルが書いた元の文は `adaption/generated/leaklock_generated_run3_4b.json` にあり、上のコマンドで今の `js/ai_text.js` がそのまま作り直せます。
 
 ### 注意：Colab で LoRA を読み込むとき
 Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.language_model.layers…`）と、Colab で読み込んだモデルの名前が合わず、エラーを出さずに読み込みが飛ばされることがありました（学習後の文が、実は学習前と同じになる）。ノートブックの確認セル（`colab_check_adapter.py`）で、`layers.N.…lora_A/B` の部分で突き合わせて入れ直しています。
@@ -159,15 +159,17 @@ Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.lang
 | `data.json` | 学習データの元にしたゲームのデータ（敵・守り・ステージ） |
 | `gen_recap.py`・`gen_more.py`・`combine.py` | 学習データ（CSV）を作るスクリプト。CSVは大きいので、リポジトリには入れていません（スクリプトで作り直せます） |
 | `gen_hints.py`・`leaklock_hints_seed.csv` | 予兆の文の見本を作るスクリプトと、その出力 |
-| `leaklock_generate_colab.ipynb`・`colab_prompts.json` | Colab で学習済みモデルに文を書かせるノートブックと、書かせる130の場面 |
+| `leaklock_generate_colab_4b.ipynb`・`colab_prompts.json` | Colab で学習済みモデル（Qwen3 4B Base）に文を書かせるノートブックと、書かせる130の場面 |
+| `leaklock_generate_colab.ipynb` | 以前の Qwen3.5 9B 用のノートブック |
 | `colab_check_adapter.py` | LoRA がきちんと読み込まれたかを確かめるセル（上の「注意」を参照） |
-| `generated/leaklock_generated_run2_fixed.json` | 学習済みモデルが書いた文（学習前のモデルの文も比較用に入っています） |
+| `generated/leaklock_generated_run3_4b.json` | 今ゲームに入っている、学習済みモデル（Qwen3 4B Base）が書いた文（学習前のモデルの文も比較用に入っています） |
+| `generated/leaklock_generated_run2_fixed.json` | 以前の Qwen3.5 9B が書いた文 |
 
 ## 使用した素材・ツールと出典
 | 対象 | 使ったもの | ライセンス・出典 |
 | --- | --- | --- |
 | 敵キャラクターのイラスト | ChatGPT（OpenAI）の画像生成AI（2026年12月17日生成）。企画・設定は制作チーム | [OpenAI 利用規約](https://openai.com/policies/terms-of-use/) に従って使用 |
-| 予兆の「町の声」・「アオイ先輩のひとこと」 | Adaption（AutoScientist）で LoRA 学習した `Qwen/Qwen3.5-9B` | ベースモデル：[Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B)（Apache License 2.0） |
+| 予兆の「町の声」・「アオイ先輩のひとこと」 | Adaption（AutoScientist）で LoRA 学習した `Qwen/Qwen3-4B-Base` | ベースモデル：[Qwen/Qwen3-4B-Base](https://huggingface.co/Qwen/Qwen3-4B-Base)（Apache License 2.0） |
 | 文字（フォント） | JetBrains Mono、Noto Sans JP（Google Fonts から読み込み） | [SIL Open Font License 1.1](https://openfontlicense.org/) |
 | プログラムの作成 | 制作チームが Claude Code（Anthropic）を使って作成 | — |
 
