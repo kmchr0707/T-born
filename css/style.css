@@ -1022,3 +1022,15 @@ details.more>*:not(summary){font-size:14px}
   .game .battle-info #total {font-size:11px}
   .game .battle-info #mission {padding:3px;font-size:12px;line-height:1.35}
 }
+
+/* 守り・必殺技・先輩のセリフはスクロール操作を残し、バーだけ隠す */
+:is(.game .side, #actions, #actions button, #ultCard, #ults, #ults button,
+    #tut, .tutbox, #says, #lessonCue) {
+  scrollbar-width:none;
+}
+:is(.game .side, #actions, #actions button, #ultCard, #ults, #ults button,
+    #tut, .tutbox, #says, #lessonCue)::-webkit-scrollbar {
+  display:none;
+}
+.game #ults button small {display:block;overflow:visible;-webkit-line-clamp:unset}
+.game #actions button :is(.sk,.pl,small) {white-space:normal;overflow-wrap:anywhere;overflow:visible}
