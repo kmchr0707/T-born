@@ -68,6 +68,7 @@ function pop(el, delay) {
 document.body.classList.toggle("scan", CFG.scan);
 document.body.classList.toggle("guide2", !!V2.bigGuide);
 document.body.classList.toggle("aoi2", !!V2.aoiStyle);
+document.body.classList.toggle("bigsay", !!V2.bigSay);
 // rules.v2.aoiStyle：セリフに合わせて先輩AOIの表情を変える（ふつう・うれしい・注意）
 const AOI_FACES = (() => {
   const head = `<rect width="60" height="60" fill="#04090c" stroke="#2ef2c0"/><path d="M10 58 Q10 30 30 12 Q50 30 50 58 Z" fill="#0d1f26" stroke="#2ef2c0" stroke-width="1.5"/><ellipse cx="30" cy="38" rx="11" ry="13" fill="#04090c"/>`;
@@ -303,7 +304,8 @@ function newStage(idx, opts) {
   $("title").hidden = true; $("game").hidden = false;
   showTut();
   drawMap(); renderSide();
-  if (V2.oneThing && V2.softTips && !st.tutorial) aoiBrief(idx); // 説明画面は出さず、遊びながら先輩AOIが短くしゃべる
+  if (V2.startCard && !st.tutorial) startCard(idx, !!(opts && opts.noBrief)); // 体験と本番の区切り。ボタンを押すまで時間は止まる
+  else if (V2.oneThing && V2.softTips && !st.tutorial) aoiBrief(idx); // 説明画面は出さず、遊びながら先輩AOIが短くしゃべる
   else if (!st.tutorial && !(opts && opts.noBrief)) stageBriefing(idx); // チュートリアルのすぐあとは、説明を出さずにそのまま本番スタート
 }
 
@@ -554,12 +556,12 @@ function say(text, head, more, foe) {
   const el = document.createElement("div");
   el.className = "say";
   if (V2.aoiAnim && !foe) el.dataset.mood = aoiMood(text);
-  el.innerHTML = `<span class="sface">${foe ? foeArt(foe, 44) : V2.aoiStyle ? `<svg viewBox="0 0 60 60" aria-hidden="true">${AOI_FACES[aoiMood(text)]}</svg>` : AOI_FACE}</span><span><b>先輩アオイ</b>${esc(text)}${more ? '<button type="button">くわしく ▶</button>' : ""}</span>`;
+  el.innerHTML = `<span class="sface">${foe ? foeArt(foe, 44) : V2.aoiStyle ? `<svg viewBox="0 0 60 60" aria-hidden="true">${AOI_FACES[aoiMood(text)]}</svg>` : AOI_FACE}</span><span><b>先輩アオイ</b>${V2.bigSay ? esc(text).replace(/「([^」]+)」/g, "<em>$1</em>") : esc(text)}${more ? '<button type="button">くわしく ▶</button>' : ""}</span>`;
   if (more) el.querySelector("button").onclick = () => { el.remove(); memoPage(head || text, more); };
   box.prepend(el);
-  while (box.children.length > 2) box.lastChild.remove();
+  while (box.children.length > (V2.bigSay ? 1 : 2)) box.lastChild.remove();
   pop(el, 0);
-  setTimeout(() => el.remove(), more ? 7000 : 5000);
+  setTimeout(() => el.remove(), more ? 7000 : V2.bigSay ? 6000 : 5000);
 }
 function sayOnce(key, more) {
   if (!V2.softTips || !S || S.over || saidOnce.has(key) || !(D.says && D.says[key])) return;
@@ -674,10 +676,18 @@ function stageBriefing(idx) {
 
 // ステージの始まり（rules.v2.oneThing）：説明画面を出さずに、すぐ遊べる。先輩AOIが「ひとこと」を1つずつ、間をあけて言う
 // ルール（止まらない）は「本番スタート！」の大きな表示が伝える。★の条件はクリア画面、敵は予兆が出たときに紹介する
-function aoiBrief(idx) {
+// 体験フェーズと本番の区切り（rules.v2.startCard）：文字は最小限。押した瞬間に本番の時間が動き出す
+function startCard(idx, afterTry) {
+  const st = D.stages[idx];
+  brief = { pages: [`<p class="startcard"><small>${afterTry ? "体験おわり！" : esc(st.place)}</small><b>ここから本番</b><span>${esc(st.goal)}　制限時間 ${clock(st.time)}</span></p>`], i: 0,
+    lastRow: `<button class="ok" id="sGo">本番スタート</button>`,
+    bind() { $("sGo").onclick = () => { brief = null; closeModal(); if (V2.oneThing && V2.softTips) aoiBrief(idx, true); }; } };
+  showBrief();
+}
+function aoiBrief(idx, noGoal) {
   const st = D.stages[idx], lines = [];
   const later = (sec, fn) => setTimeout(() => { if (S && S.st === st && !S.over) fn(); }, sec * 1000);
-  lines.push(() => say(`${st.goal}！ ${clock(st.time)} 守りきれば勝ちだよ。`));
+  if (!noGoal) lines.push(() => say(`${st.goal}！ ${clock(st.time)} 守りきれば勝ちだよ。`));
   if (st.boss && !seenBefore(idx).has(st.boss) && !S.introduced.has(st.boss)) {
     const e = D.enemies[st.boss];
     meet(st.boss);
@@ -685,7 +695,7 @@ function aoiBrief(idx) {
     lines.push(() => say(`ボスの「${e.name}」が来る！`, e.name, `${e.method}${e.trait ? "　" + e.trait : ""}`, st.boss));
   }
   if (st.briefing) { const f = firstLine(st.briefing); lines.push(() => say(f, f, f !== st.briefing ? st.briefing : "")); }
-  lines.forEach((fn, k) => later(1 + k * 5, fn));
+  lines.forEach((fn, k) => later(2 + k * 6, fn));
 }
 
 // ステージ前（1画面1〜2点）：ステージ名と「目標・制限時間」だけ。ルール・敵・★の条件・危険度・必殺技は「くわしく」へ

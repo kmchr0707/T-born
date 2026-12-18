@@ -794,3 +794,21 @@ details.more>*:not(summary){font-size:14px}
 #says .say[data-mood=alert]{animation:aoiShake .45s ease-in-out;border-color:#ff3b5c}
 #says .say[data-mood=happy] .sface svg,#says .say[data-mood=wow] .sface svg{animation:aoiHop .5s cubic-bezier(.3,1.8,.5,1) 2}
 @media (prefers-reduced-motion:reduce){.tutbox *,.tutbox,#tutDo,#tutDo::after,#says .say{animation:none!important}}
+
+/* ===== 体験と本番の区切り（rules.v2.startCard） ===== */
+.startcard{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:18px 0 6px}
+.startcard small{font:800 18px var(--mono);letter-spacing:.12em;color:var(--lock)}
+.startcard b{font-size:clamp(40px,8vw,64px);line-height:1.1;color:#fff;text-shadow:0 0 24px #ff3b5c99,3px 3px 0 #ff3b5c55}
+.startcard span{font-size:20px;color:var(--gold);font-weight:700}
+.modal .row #sGo{font-size:24px;padding:14px 36px;min-height:56px}
+
+/* ===== 大きなひとこと（rules.v2.bigSay）：1つずつ、大きな吹き出しで ===== */
+.bigsay #says{right:auto;left:max(40px,2.5vw);max-width:min(560px,calc(100vw - 32px));width:max-content;bottom:44px}
+.bigsay .tut:not([hidden])~#says{bottom:190px}
+.bigsay #says .say{grid-template-columns:64px 1fr;gap:14px;padding:14px 18px;background:#f4fffb;color:#06231b;border:3px solid var(--lock);border-radius:16px;font-size:24px;font-weight:700;line-height:1.4;box-shadow:0 0 30px #2ef2c066,0 6px 24px #000a;opacity:1}
+.bigsay #says .say b{font:800 12px var(--mono);color:#04130e;background:var(--lock);display:block;width:max-content;padding:1px 10px;border-radius:999px;margin-bottom:4px}
+.bigsay #says .say em{font-style:normal;color:#c2410c;background:linear-gradient(transparent 60%,#ffd23f88 60%)}
+.bigsay #says .sface svg,.bigsay #says .sface img{width:64px;height:64px;border-radius:50%;border:3px solid var(--lock);background:#04090c}
+.bigsay #says .say button{color:#06231b;border-color:#06231b;font-size:14px;min-height:36px;margin-top:6px}
+.bigsay #says .say[data-mood=alert]{border-color:#ff3b5c;box-shadow:0 0 30px #ff3b5c66,0 6px 24px #000a}
+@media(max-width:900px){.bigsay #says{left:8px;right:8px;width:auto;max-width:none;bottom:calc(var(--abar,202px) + 8px)}.bigsay #says .say{font-size:19px;grid-template-columns:48px 1fr;padding:10px 12px}.bigsay #says .sface svg,.bigsay #says .sface img{width:48px;height:48px}}
