@@ -476,13 +476,32 @@
       osc.stop(start + duration);
     }
     if (defense === 'place') {
-      // 低い打撃、留め具、鋼の盾の残響。
-      tone(0, 156, 55, 0.36, 0.23, 'triangle');
-      tone(0, 310, 111, 0.16, 0.085, 'triangle');
-      tone(0.083, 242, 92, 0.28, 0.16, 'triangle');
-      tone(0.084, 960, 460, 0.065, 0.045, retro ? 'square' : 'triangle');
-      [196,294,392,809].forEach((hz,i) =>
-        tone(0.09 + i*0.022, hz, hz*0.99, 0.52-i*0.052, 0.088/(i+1), retro && i===1 ? 'square' : 'sine'));
+      // 鋼板の衝突と、少し遅れて閉まる留め具。短い帯域ノイズで摩擦を作る。
+      const noise = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.17), audio.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      function clang(delay, hz, length, level) {
+        const source = audio.createBufferSource(), filter = audio.createBiquadFilter();
+        const gain = audio.createGain(), t = now + delay;
+        source.buffer = noise;
+        filter.type = 'bandpass';
+        filter.frequency.value = hz;
+        filter.Q.value = 0.85;
+        gain.gain.setValueAtTime(level * effectsVolume / 100, t);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+        source.connect(filter).connect(gain).connect(audio.destination);
+        source.start(t, 0, length);
+      }
+      clang(0, 930, 0.09, 0.38);
+      tone(0, 192, 59, 0.32, 0.23, 'triangle');
+      tone(0.009, 427, 270, 0.13, 0.09, 'triangle');
+      clang(0.058, 2050, 0.115, 0.13);
+      clang(0.113, 3650, 0.16, 0.29);
+      clang(0.145, 1750, 0.09, 0.19);
+      tone(0.111, 273, 95, 0.24, 0.15, 'triangle');
+      [518, 873, 1432, 2257, 3361].forEach((hz,i) =>
+        tone(0.113 + i*0.002, hz, hz*0.998, 0.67-i*0.075, 0.092/(1+i*0.5), 'sine'));
+      tone(0.181, 1220, 1100, 0.14, retro ? 0.025 : 0.05, retro ? 'square' : 'triangle');
     } else if (defense === 'break') {
       const offset = Math.max(0, lastClear + 0.24 - now);
       tone(offset, 175, 43, 0.45, 0.23, 'triangle');
