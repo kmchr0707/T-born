@@ -4,6 +4,16 @@
   const byId = id => document.getElementById(id);
   const guide = byId('guide');
   const data = window.LL_DATA;
+  const byAction = new Map(data.actions.map(a => [a.id,a]));
+  // 練習で守りを置く場所（台本に at がないときの決まった場所）
+  const lessonAt = step => step.at || ({'place:door':'web','place:watch':'desk'})[step.wait];
+  // 守りのボタンの列で、el が見えていなければ真ん中まで横にスクロールする。位置はスクロール前のもの
+  function centerInStrip(strip, el) {
+    const bounds = strip.getBoundingClientRect(), box = el.getBoundingClientRect();
+    if (box.left < bounds.left || box.right > bounds.right)
+      strip.scrollLeft += box.left - bounds.left - (bounds.width - box.width) / 2;
+    return box;
+  }
   // タイトルで開始地点を明示し、既存のクリア記録は変更しない。
   const stages = data.stages;
   // rules.v2.tutorialInShop のときは、パン屋の練習ステージをマップや進み具合に出さない
@@ -579,17 +589,17 @@
     let waitSec = 0;
     if (action && cooling(s, action) > 0) {
       const alt = (alternatives[action] || []).find(id => s.avail.has(id) && !cooling(s, id) &&
-        !(data.actions.find(x => x.id === id).target.includes('global') && s.globals.has(id)));
+        !(byAction.get(id).target.includes('global') && s.globals.has(id)));
       if (alt) {
         action = alt;
-        const at = data.actions.find(x => x.id === alt).target;
+        const at = byAction.get(alt).target;
         if (!at.includes('global') && !s.st.nodes.some(n => n.id === place && at.includes(n.kind))) place = (s.st.nodes.find(n => at.includes(n.kind)) || {}).id;
       } else { waitSec = Math.ceil(cooling(s, action)); }
     }
     if (!guided) { action = null; waitSec = 0; }
-    const a = waitSec ? null : data.actions.find(a => a.id === action && s.avail.has(a.id));
+    const a = waitSec ? null : s.avail.has(action) ? byAction.get(action) : undefined;
     if (waitSec) {
-      const w = data.actions.find(x => x.id === action);
+      const w = byAction.get(action);
       text = '「' + (w.skill || w.name) + '」はクールタイム中（あと' + waitSec + '秒）。使えるようになるまで待とう。';
     }
     if (!guided && subject) text = '予兆を読んで対処しよう。迷ったら「守りの対応表」へ。';
@@ -624,13 +634,7 @@
     if (strip.dataset.suggestion !== next) {
       strip.dataset.suggestion = next;
       const choice = strip.querySelector('.suggested');
-      if (choice && !s.sel && strip.scrollWidth > strip.clientWidth) {
-        const box = choice.getBoundingClientRect();
-        const bounds = strip.getBoundingClientRect();
-        if (box.left < bounds.left || box.right > bounds.right) {
-          strip.scrollLeft += box.left - bounds.left - (bounds.width - box.width) / 2;
-        }
-      }
+      if (choice && !s.sel && strip.scrollWidth > strip.clientWidth) centerInStrip(strip, choice);
     }
     for (const node of map.querySelectorAll('.node')) {
       node.classList.toggle('destination',help === 2 && !!a && !s.sel && !a.target.includes('global') && node.dataset.id === place);
@@ -653,7 +657,6 @@
     previousStep = step;
     let target, places = [], label = '', mode = '注目', hint = false;
     const prev = step && script[s.tut - 1];
-    const location = t => t.at || ({'place:door':'web','place:watch':'desk'})[t.wait];
     const name = id => s.st.nodes.find(n => n.id === id)?.name;
     if (step?.focus === 'hints') { // 新しいチュートリアル：右の予兆欄を見てもらう
       target = byId('hints');
@@ -669,8 +672,8 @@
       label = entry ? '左側の入口　' + places.map(name).join('・') : places.map(name).join(' → ');
     } else if (step?.wait.startsWith('place:')) {
       const id = step.wait.slice(6);
-      const action = data.actions.find(a => a.id === id);
-      const at = location(step);
+      const action = byAction.get(id);
+      const at = lessonAt(step);
       if (at && s.sel === id) {
         places = [at];
         mode = '② 配置';
@@ -691,7 +694,7 @@
         else { label = '着信を待つ'; places = ['phone']; }
       } else {
         const drill = data.drills[prev?.setup];
-        const at = prev?.setup === 'split' ? 'shared' : prev && location(prev) || drill?.at || (drill?.boss && 'ai');
+        const at = prev?.setup === 'split' ? 'shared' : prev && lessonAt(prev) || drill?.at || (drill?.boss && 'ai');
         if (at && name(at)) places = [at];
         label = (places.length ? name(at) + 'で' : '') + '防御の結果を見よう';
       }
@@ -742,9 +745,7 @@
       previousTarget = key;
       if (before !== step) tut.querySelector('.tutbox').scrollTop = 0;
       if (target?.parentElement === strip) {
-        const bounds = strip.getBoundingClientRect(), box = target.getBoundingClientRect();
-        if (box.left < bounds.left || box.right > bounds.right)
-          strip.scrollLeft += box.left - bounds.left - (bounds.width - box.width)/2;
+        const box = centerInStrip(strip, target);
         const side = strip.closest('.side');
         if (side.scrollHeight > side.clientHeight && getComputedStyle(side).overflowY === 'auto') {
           side.scrollTop += box.top - side.getBoundingClientRect().top - side.clientHeight/2;
@@ -759,7 +760,6 @@
   // ボタン、地図、対応表で同じ種類名と色を使う。
   const placeNames = { entrance:'入口', desk:'机', shared:'共有', vault:'金庫', exit:'出口', global:'全体・配置不要' };
   const placeColor = kind => data.nodeKinds[kind]?.color || '#c4d5e2';
-  const byAction = new Map(data.actions.map(a => [a.id,a]));
   function placeTags(action) {
     const tags = document.createElement('span');
     tags.className = 'place-tags';
@@ -778,7 +778,7 @@
     const selected = byAction.get(s.sel);
     const step = (s.script || data.tutorial)[s.tut];
     const teaching = !tut.hidden && step?.wait.startsWith('place:');
-    const required = teaching && (step.at || ({'place:door':'web','place:watch':'desk'})[step.wait]);
+    const required = teaching && lessonAt(step);
     const budgetOK = selected && s.budget >= selected.cost;
     const waiting = selected && cooling(s,selected.id) > 0;
     const options = [];
