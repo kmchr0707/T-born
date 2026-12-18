@@ -747,3 +747,50 @@ button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
 .aoi2 .tutbox button{background:#06231b;color:#f4fffb}
 .aoi2 #says .say{font-family:"DotGothic16","Noto Sans JP",sans-serif}
 .aoi2 #says .sface svg{border-radius:50%}
+
+/* ===== 1画面1〜2点（rules.v2.oneThing）：残りは「くわしく」に畳む ===== */
+details.more{margin:14px 0 4px;border-top:1px dashed rgba(46,242,192,.25);padding-top:8px}
+details.more>summary{cursor:pointer;color:var(--lock);font-size:14px;opacity:.85;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"▶ ";font-size:11px}
+details.more[open]>summary::before{content:"▼ "}
+details.more>*:not(summary){font-size:14px}
+
+/* ===== やること（rules.v2.aoiDo）：今すること1行を、吹き出しの中で一番目立たせる ===== */
+#tutDo{display:block;position:relative;margin:2px 0 8px;padding:8px 36px 8px 14px;border-radius:12px;background:#ffd23f;color:#1a1200;font:800 20px/1.35 "Noto Sans JP",sans-serif;box-shadow:0 0 0 3px #1a1200 inset,0 0 22px #ffd23f88}
+#tutDo i{display:inline-block;vertical-align:3px;margin-right:10px;font-style:normal;font-size:12px;letter-spacing:.1em;padding:2px 8px;border-radius:999px;background:#1a1200;color:#ffd23f;white-space:nowrap}
+#tutDo em{font-style:normal;margin:0 2px;text-decoration:underline 3px #ff3b5c;text-underline-offset:4px}
+#tutDo::after{content:"▶";position:absolute;right:12px;top:50%;margin-top:-.7em;animation:doNudge .8s ease-in-out infinite}
+#tutDo.go{animation:doIn .35s cubic-bezier(.2,1.6,.4,1),doPulse 1.6s .4s ease-in-out infinite}
+@keyframes doIn{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes doPulse{50%{box-shadow:0 0 0 3px #1a1200 inset,0 0 34px #ffd23fcc}}
+@keyframes doNudge{50%{transform:translateX(4px)}}
+@media (max-width:760px){#tutDo{font-size:16px;padding:6px 10px}}
+
+/* ===== 先輩AOIの動き（rules.v2.aoiAnim）：セリフの気分ごとに、顔と吹き出しが動く ===== */
+.tutbox .face{position:relative}
+.tutbox[data-mood] .face svg{animation:aoiIdle 2.4s ease-in-out infinite}
+@keyframes aoiIdle{50%{transform:translateY(-3px)}}
+.tutbox.fx[data-mood=happy] .face svg{animation:aoiHop .5s cubic-bezier(.3,1.8,.5,1) 2,aoiIdle 2.4s 1s ease-in-out infinite}
+.tutbox.fx[data-mood=alert]>div:last-child{animation:aoiShake .45s ease-in-out}
+.tutbox.fx[data-mood=alert] .face svg{animation:aoiJolt .3s ease-out}
+.aoi2 .tutbox[data-mood=alert]>div:last-child{border-color:#ff3b5c;box-shadow:0 0 30px #ff3b5c55}
+.aoi2 .tutbox[data-mood=alert]>div:last-child::before{border-right-color:#ff3b5c}
+.tutbox[data-mood=watch] .face .eyes{animation:aoiLook 1.6s ease-in-out infinite}
+.tutbox.fx[data-mood=wow]>div:last-child{animation:aoiZoom .5s cubic-bezier(.2,1.6,.4,1)}
+.aoi2 .tutbox[data-mood=wow]>div:last-child{border-color:#ffd23f;box-shadow:0 0 40px #ffd23f88}
+.aoi2 .tutbox[data-mood=wow]>div:last-child::before{border-right-color:#ffd23f}
+.tutbox[data-mood=wow] .face svg{animation:aoiSpin .6s ease-out,aoiIdle 2.4s .6s ease-in-out infinite}
+.tutbox .face .bit{position:absolute;left:50%;top:50%;font:900 18px sans-serif;color:#ffd23f;text-shadow:0 0 8px #ffd23f;pointer-events:none;transform:translate(-50%,-50%);animation:aoiBit .9s ease-out forwards}
+.tutbox[data-mood=alert] .face .bit{color:#ff3b5c;font-size:30px;text-shadow:0 0 10px #ff3b5c;animation:aoiBang .9s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes aoiHop{40%{transform:translateY(-12px) rotate(-6deg)}}
+@keyframes aoiShake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+@keyframes aoiJolt{30%{transform:scale(1.15)}}
+@keyframes aoiLook{0%,20%{transform:translateX(-2px)}50%,70%{transform:translateX(3px)}100%{transform:translateX(-2px)}}
+@keyframes aoiZoom{from{transform:scale(.85)}60%{transform:scale(1.06)}to{transform:none}}
+@keyframes aoiSpin{from{transform:rotate(-20deg) scale(.8)}to{transform:none}}
+@keyframes aoiBit{from{opacity:1;transform:translate(-50%,-50%) scale(.4)}to{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.3)}}
+@keyframes aoiBang{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}30%{opacity:1;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.4)}80%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1)}}
+#says .say[data-mood=alert]{animation:aoiShake .45s ease-in-out;border-color:#ff3b5c}
+#says .say[data-mood=happy] .sface svg,#says .say[data-mood=wow] .sface svg{animation:aoiHop .5s cubic-bezier(.3,1.8,.5,1) 2}
+@media (prefers-reduced-motion:reduce){.tutbox *,.tutbox,#tutDo,#tutDo::after,#says .say{animation:none!important}}
