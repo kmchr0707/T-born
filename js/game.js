@@ -1172,6 +1172,8 @@ function finish() {
   $("tut").hidden = true;
 }
 
+// マップの下の一行（mapnote）に出して、表示を描き直す
+const mapSay = text => { S.mapNote = text; S.dirty = true; };
 function clickNode(id) {
   if (S.over) return;
   const n = node(id), a = S.sel && ACT[S.sel], tw = curTut();
@@ -1180,16 +1182,16 @@ function clickNode(id) {
     if (l.length && !(tw && tw.only)) { const r = l.pop(); S.mapNote = `${nm(ACT[r])}を外した。`; S.mapDirty = S.dirty = true; }
     return;
   }
-  if (!a.target.includes(n.kind)) { S.mapNote = `${nm(a)}は${n.name}には置けない。`; S.dirty = true; return; }
-  if (tw && tw.at && tw.wait === "place:" + a.id && id !== tw.at) { S.mapNote = `練習では「${node(tw.at).name}」に置いてみよう。`; S.dirty = true; return; }
-  if (coolLeft(a.id) > 0) { S.mapNote = `${nm(a)}はクールタイム中。あと${Math.ceil(coolLeft(a.id))}秒で使える。`; S.dirty = true; return; }
+  if (!a.target.includes(n.kind)) return mapSay(`${nm(a)}は${n.name}には置けない。`);
+  if (tw && tw.at && tw.wait === "place:" + a.id && id !== tw.at) return mapSay(`練習では「${node(tw.at).name}」に置いてみよう。`);
+  if (coolLeft(a.id) > 0) return mapSay(`${nm(a)}はクールタイム中。あと${Math.ceil(coolLeft(a.id))}秒で使える。`);
   if (S.budget < a.cost) { S.mapNote = `予算が足りない。予算は${regenSec()}秒ごとに1回復する。`; S.dirty = true; sayOnce("budget", D.memo[4].text); return; }
   if (a.once !== undefined) {
     S.budget -= a.cost; S.work -= a.once; startCool(a.id);
     if (a.id === "patch") { S.cracks.delete(id); S.timers.patch[id] = S.t + a.duration; S.mapNote = `${n.name}のひびをふさいだ。`; }
     if (a.id === "train") { S.timers.train[id] = S.t + a.duration; S.mapNote = `${n.name}で練習をした。${a.duration}秒の間だまされにくい。`; }
   } else {
-    if (has(id, a.id)) { S.mapNote = "もう置いてある。"; S.dirty = true; return; }
+    if (has(id, a.id)) return mapSay("もう置いてある。");
     S.budget -= a.cost; S.placed[id].push(a.id); mark(id, a.id); startCool(a.id); S.mapNote = `${n.name}に${nm(a)}を置いた。` + feeNote(a.id);
   }
   if (tw && tw.wait === "place:" + a.id) S.tut++;
@@ -1198,13 +1200,13 @@ function clickNode(id) {
 function clickAction(id) {
   if (S.over || !S.avail.has(id)) return;
   const a = ACT[id];
-  if (coolLeft(id) > 0 && !(isGlobal(a) && S.globals.has(id))) { S.mapNote = `${nm(a)}はクールタイム中。あと${Math.ceil(coolLeft(id))}秒で使える。`; S.dirty = true; return; }
+  if (coolLeft(id) > 0 && !(isGlobal(a) && S.globals.has(id))) return mapSay(`${nm(a)}はクールタイム中。あと${Math.ceil(coolLeft(id))}秒で使える。`);
   if (isGlobal(a)) {
     if (a.once !== undefined) {
-      if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; }
+      if (S.budget < a.cost) return mapSay("予算が足りない。");
       S.budget -= a.cost; S.work -= a.once; startCool(id); S.timers.test = S.t + a.duration; S.mapNote = "外から試して、この先の敵の動きがわかった。";
     } else if (S.globals.has(id)) { S.globals.delete(id); S.mapNote = `${nm(a)}をやめた。`; }
-    else { if (S.budget < a.cost) { S.mapNote = "予算が足りない。"; S.dirty = true; return; } S.budget -= a.cost; S.globals.add(id); mark("*", id); startCool(id); S.mapNote = `${nm(a)}を始めた。` + feeNote(id); }
+    else { if (S.budget < a.cost) return mapSay("予算が足りない。"); S.budget -= a.cost; S.globals.add(id); mark("*", id); startCool(id); S.mapNote = `${nm(a)}を始めた。` + feeNote(id); }
     const tw = curTut();
     if (tw && tw.wait === "place:" + id && (a.once !== undefined || S.globals.has(id))) { S.tut++; showTut(); }
     S.sel = null; S.dirty = true; return;
