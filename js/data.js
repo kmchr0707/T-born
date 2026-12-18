@@ -31,6 +31,7 @@ window.LL_DATA = {
     // チュートリアル改善（2026-12-18）。項目ごとに false か 0 にすると、その部分だけ前の形に戻る
     v2: {
       tutorial: true,    // チュートリアルを短い新しい台本（tutorialV2）にし、自由に守る時間を長くする（false：前の台本・25秒）
+      tutorialOnce: true, // チュートリアルは制限時間なし。守りのコマンドを1回ずつ体験したら終わり、次は本番（false：誘導のあと約60秒、自分で守る）
       bigGuide: true,    // 先輩AOIの吹き出しを大きくする（false：前の大きさ）
       softTips: true,    // 本番中の「先輩アオイより」で止めず、画面のはしに「ひとこと」を出す（false：止めて説明）
       extraSec: 30,      // 本番ステージの制限時間に足す秒数（0：前の長さ）
@@ -595,6 +596,8 @@ window.LL_DATA = {
   // 新しいチュートリアルの台本（rules.v2.tutorial が true のとき）。1回に1文・40字くらいまで
   // wait: auto（sec 秒たつか、タップで次へ。ゲームは止まったまま）/ place:アクションid / block（時間を動かして敵を待つ）
   // focus: hints（予兆欄）/ hud / board を光らせる
+  // rules.v2.tutorialOnce のとき、tutorialV2 の最後のひとことをこれに置きかえて、チュートリアルを終える
+  tutorialOnceEnd: { text: "追い出した！守りのコマンドはこれでおしまい。次はいよいよ本番だ！", wait: "auto", sec: 3 },
   tutorialV2: [
     { text: "パン屋をねらう敵が来た！右の「予兆」を見て。", wait: "auto", sec: 3, focus: "hints" },
     { text: "予約サイトがねらわれてる。「ポートクローズ」を予約サイトへ！", wait: "place:door", at: "web", only: ["door"] },

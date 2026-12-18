@@ -7,6 +7,9 @@ const R = D.rules;
 const V2 = R.v2 || {};
 if (V2.extraSec) D.stages.forEach(s => { if (!s.tutorial) s.time += V2.extraSec; }); // 本番を長くする
 if (V2.tutorial) D.stages.forEach(s => { if (s.tutorial && s.v2) Object.assign(s, s.v2); }); // 自由に守る時間を長くしたチュートリアル
+// rules.v2.tutorialOnce：チュートリアルは制限時間なし。台本の2体だけが来て、守りを1回ずつ体験したら終わる
+const TUT_ONCE = !!(V2.tutorial && V2.tutorialOnce);
+if (TUT_ONCE) D.stages.forEach(s => { if (s.tutorial) { s.time = 9999; s.spawns = s.spawns.slice(0, 2); } });
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ACT = Object.fromEntries(D.actions.map(a => [a.id, a]));
@@ -239,7 +242,7 @@ function newStage(idx, opts) {
   st.nodes.forEach(n => (S.placed[n.id] = []));
   S.aiUsed = new Set();
   if (drill) { S.script = buildDrill(idx, keys); S.budget = R.budgetMax; }
-  else if (st.tutorial && V2.tutorial && D.tutorialV2) S.script = D.tutorialV2; // 新しいチュートリアルの台本
+  else if (st.tutorial && V2.tutorial && D.tutorialV2) S.script = TUT_ONCE && D.tutorialOnceEnd ? D.tutorialV2.slice(0, -1).concat([D.tutorialOnceEnd]) : D.tutorialV2; // 新しいチュートリアルの台本
   S.feeAcc = 0; S.feePaid = 0; S.dropped = 0;
   if (!st.tutorial && carrySave && carrySave.idx === idx && carrySave.n > 0) {
     S.budget = Math.min(R.budgetMax, S.budget + carrySave.n);
@@ -252,7 +255,7 @@ function newStage(idx, opts) {
   if (st.crackEvery) addCracks();
   if (drill) addLog("info", "練習中：新しい守りを一つずつ試してみよう。ここでは情報が漏れても負けにならず、維持費やクールタイムもかからない。");
   else if (carryLeak > 0 && idx > 1) addLog("info", `前のステージで漏れた情報（${carryLeak}）が、この町のどこかで悪用されようとしている。漏洩は一度で終わらない。`);
-  if (!drill) addLog("info", st.intro + (st.tutorial ? `　${st.time}秒間守ろう。` : "　" + st.goal));
+  if (!drill) addLog("info", st.intro + (st.tutorial ? (TUT_ONCE ? "　守りのコマンドを1つずつ試そう。" : `　${st.time}秒間守ろう。`) : "　" + st.goal));
   closeModal();
   $("title").hidden = true; $("game").hidden = false;
   showTut();
@@ -554,7 +557,7 @@ const MODES = {
   free: { tag: "練習", sub: "チュートリアル・自分で守る" },
   real: { tag: "本番", sub: "止まらない・負けるとやり直し" }
 };
-const modeOf = () => S.st.drill ? "drill" : S.st.tutorial ? (curTut() ? "guide" : "free") : "real";
+const modeOf = () => S.st.drill ? "drill" : S.st.tutorial ? (curTut() || TUT_ONCE ? "guide" : "free") : "real";
 function showMode() {
   const m = modeOf(), M = MODES[m];
   $("game").dataset.mode = m;
@@ -931,7 +934,7 @@ function tick(dt) {
   introCheck();
   if (!st.tutorial) {
     if ($("modal").hidden && !brief && !S.queue.length) waveProgress();
-  } else if (S.t >= st.time && !S.reqs.length && !curTut() && !st.drill) return finish();
+  } else if ((TUT_ONCE || S.t >= st.time) && !S.reqs.length && !curTut() && !st.drill) return finish();
 }
 
 function answer(id, verify, timeout) {
@@ -1064,6 +1067,14 @@ function finish() {
     store.set("missionStars",stars);
   }
   if (st.mid) { book.add("restore"); store.set("book",[...book]); }
+  if (TUT_ONCE && st.tutorial && !st.drill) { // チュートリアル完了：点数は出さず、覚えた守りと「次は本番」だけ
+    const learned = (st.unlock || []).filter(id => ACT[id]).map(id => `<li><b>${esc(sk(ACT[id]))}</b>　${esc(ACT[id].desc)}</li>`).join("");
+    brief = { pages: [`<h4>チュートリアル完了</h4><h3>守りのコマンドを覚えた！</h3><ul>${learned}</ul>
+      <p class="realhead">次は本番　<small>${esc(next.name)}。新しい守りを試す「ためしステージ」のあと、制限時間のある本番が始まる。</small></p>`], i: 0,
+      lastRow: `<button class="ok" id="mN">本番へ進む：${esc(next.name)}</button><button id="mR">もう一度</button><button id="mT">タイトルへ</button>`,
+      bind() { $("mN").onclick = () => newStage(S.idx + 1); $("mR").onclick = () => newStage(S.idx); $("mT").onclick = showTitle; } };
+    showBrief(); $("tut").hidden = true; return;
+  }
   const sc = scoreOf(nBlock, nBad), prev = best[st.id];
   const isBest = !prev || sc.total > prev.score;
   if (isBest) { best[st.id] = { score: sc.total, rank: sc.rank.id }; store.set("best", best); }
@@ -1198,7 +1209,7 @@ function showTut() {
   S.dirty = true;
   if (!t) {
     box.hidden = true;
-    if (S.st.tutorial && !S.st.drill && S.tut > 0 && !S.freeShown) { S.freeShown = true; modeBanner("ここから自分で守ろう", `案内はおしまい。のこり ${Math.max(0, Math.round(S.st.time - S.t))} 秒、予兆を見て守り切ろう`); }
+    if (S.st.tutorial && !S.st.drill && !TUT_ONCE && S.tut > 0 && !S.freeShown) { S.freeShown = true; modeBanner("ここから自分で守ろう", `案内はおしまい。のこり ${Math.max(0, Math.round(S.st.time - S.t))} 秒、予兆を見て守り切ろう`); }
     return;
   }
   if (t.setup && S.setupAt !== S.tut) { S.setupAt = S.tut; drillSetup(t.setup); }
@@ -1374,7 +1385,7 @@ function renderSide() {
 function renderLive() {
   const g = (id, v) => { const el = $(id); el.querySelector("i").style.width = Math.max(0, v) + "%"; el.querySelector("em").textContent = Math.max(0, Math.round(v)); };
   g("gInfo", S.info); g("gWork", S.work);
-  $("time").textContent = S.st.drill ? "練習中" : clock(Math.max(0, S.st.time - S.t)); // 本番も残り時間を出す
+  $("time").textContent = S.st.drill || (TUT_ONCE && S.st.tutorial) ? "練習中" : clock(Math.max(0, S.st.time - S.t)); // 本番も残り時間を出す
   $("bfill").style.width = (S.budget >= R.budgetMax ? 100 : S.bAcc / regenSec() * 100) + "%";
   drawFoes();
 }
