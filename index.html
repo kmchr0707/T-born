@@ -513,9 +513,22 @@
       osc.stop(start + duration);
     }
     if (progress === 1) {
-      [392, 493.88, 587.33, 784].forEach((hz, i) =>
-        tone(i * 0.062, hz, hz, i === 3 ? 0.36 : 0.19, retro ? 0.058 : 0.13, retro ? 'square' : 'sine'));
-      tone(0.186, 196, 196, 0.42, 0.14, 'triangle');
+      // 表示中のランクを使い、判定基準は本体に任せる。
+      const rank = byId('mbox').querySelector('.rankbox .rank')?.textContent.trim();
+      const tunes = {
+        S: [392, 523.25, 659.25, 784, 1046.5, 987.77, 1046.5],
+        A: [392, 493.88, 587.33, 784, 987.77],
+        B: [329.63, 392, 523.25, 659.25],
+        C: [392, 329.63, 392]
+      };
+      const melody = tunes[rank] || tunes.B;
+      const beat = rank === 'S' ? 0.078 : rank === 'C' ? 0.13 : 0.1;
+      melody.forEach((hz, i) => {
+        const last = i === melody.length - 1;
+        tone(i * beat, hz, hz, last ? 0.42 : 0.2, retro ? 0.05 : 0.115, retro ? 'square' : 'sine');
+        if (last) tone(i * beat, hz / 2, hz / 2, 0.46, 0.13, 'triangle');
+      });
+      if (rank === 'S') tone(6 * beat, 659.25, 659.25, 0.5, 0.075, 'sine');
     } else if (progress !== undefined) {
       const hz = [294, 330, 392, 440, 494, 587, 659][Math.floor(progress * 7)];
       tone(0, hz, hz, 0.067, retro ? 0.043 : 0.105, retro ? 'square' : 'sine');
