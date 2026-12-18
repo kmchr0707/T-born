@@ -546,6 +546,33 @@ const actPage = (a, head) => `<h4>${esc(head)}</h4><h3>${esc(sk(a))}${a.skill ? 
 const newCounters = (st, key) => (st.unlock || []).filter(id => ACT[id] && D.enemies[key].block && D.enemies[key].block[id]);
 
 // ステージの前：ステージの紹介と危険度。敵や守りの説明は、必要になった瞬間に出す
+// ===== 練習と本番の区別（rules.v2.modeLabel）=====
+// 今のモード：ためしステージ／チュートリアルの案内中／チュートリアルで自分で守る／本番
+const MODES = {
+  drill: { tag: "練習", sub: "ためしステージ・負けない" },
+  guide: { tag: "練習", sub: "チュートリアル・案内中" },
+  free: { tag: "練習", sub: "チュートリアル・自分で守る" },
+  real: { tag: "本番", sub: "止まらない・負けるとやり直し" }
+};
+const modeOf = () => S.st.drill ? "drill" : S.st.tutorial ? (curTut() ? "guide" : "free") : "real";
+function showMode() {
+  const m = modeOf(), M = MODES[m];
+  $("game").dataset.mode = m;
+  let el = $("modeTag");
+  if (!el) { el = document.createElement("span"); el.id = "modeTag"; $("stageName").before(el); }
+  const html = `<b>${M.tag}</b>${esc(M.sub)}`;
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+// 本番（または自分で守る時間）が始まる瞬間に、マップいっぱいに大きく知らせる
+function modeBanner(title, sub, real) {
+  if (!V2.modeLabel) return;
+  const b = $("board"); if (!b) return;
+  const el = document.createElement("div");
+  el.className = "modebanner" + (real ? " real" : ""); el.setAttribute("role", "status");
+  el.innerHTML = `<small>${real ? "START" : "YOUR TURN"}</small><b>${esc(title)}</b><span>${esc(sub)}</span>`;
+  b.appendChild(el);
+  setTimeout(() => el.remove(), reduceMotion() ? 1500 : 2600);
+}
 function stageBriefing(idx) {
   const st = D.stages[idx];
   const lvN = st.level || 1, lvMax = (R.levels || []).length || 5;
@@ -564,6 +591,7 @@ function stageBriefing(idx) {
     newCounters(st, st.boss).filter(id => !S.explained.has(id)).forEach(id => { pages.push(actPage(ACT[id], "ボスに効く守り")); S.explained.add(id); });
   }
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
+  if (V2.modeLabel) pages[0] = `<p class="realhead">ここから本番　<small>練習はおしまい。止まらずに敵が来て、負けるとやり直し。</small></p>` + pages[0];
   const nu = (st.ults || []).filter(u => D.ultimates[u]);
   if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>`;
   brief = { pages, i: 0, goLabel:"防衛を始める" };
@@ -839,6 +867,7 @@ const mark = (nid, a) => { S.placedAt = S.placedAt || {}; S.placedAt[nid + ":" +
 
 function tick(dt) {
   const st = S.st;
+  if (!st.tutorial && !S.startShown) { S.startShown = true; modeBanner("本番スタート！", `のこり ${clock(st.time)}　ここからは止まらない`, true); }
   S.t += dt;
   S.spawns.forEach((sp, k) => {
     if (S.done.has(k) || S.t < sp.time) return;
@@ -1167,7 +1196,11 @@ function showTut() {
   const t = curTut(), box = $("tut");
   document.querySelectorAll(".focus").forEach(el => el.classList.remove("focus"));
   S.dirty = true;
-  if (!t) { box.hidden = true; return; }
+  if (!t) {
+    box.hidden = true;
+    if (S.st.tutorial && !S.st.drill && S.tut > 0 && !S.freeShown) { S.freeShown = true; modeBanner("ここから自分で守ろう", `案内はおしまい。のこり ${Math.max(0, Math.round(S.st.time - S.t))} 秒、予兆を見て守り切ろう`); }
+    return;
+  }
   if (t.setup && S.setupAt !== S.tut) { S.setupAt = S.tut; drillSetup(t.setup); }
   if (t.ult) { S.skill[t.ult] = R.skillToAwaken; S.dirty = true; }
   if (t.wait === "pages") {
@@ -1272,6 +1305,7 @@ function renderSide() {
   const st = S.st, tw = curTut();
   renderMission();
   $("stageName").textContent = st.name;
+  if (V2.modeLabel) showMode();
   const fee = S.st.tutorial ? 0 : feeTotal(), short = fee > 0 && S.budget < fee;
   const nextIn = S.budget >= R.budgetMax ? 0 : Math.max(0, Math.ceil((regenSec() - S.bAcc) / incomeRate()));
   $("budget").textContent = `${S.budget} / ${R.budgetMax}` + (nextIn ? `・+1は${nextIn}秒後` : "") + (fee ? `・維持費-${fee}（${Math.max(0, Math.ceil(R.feeEvery - S.feeAcc))}秒後）` : "");
