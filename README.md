@@ -139,15 +139,15 @@ Adaption で学習したAIの文をどこで使っているかは、下の「Ada
 
 ### 作り方
 1. ゲームのデータ（`adaption/data.json`）から学習データを作る（`adaption/gen_recap.py`・`gen_more.py`・`combine.py`、約6,400件）。学習データはすべてゲームの設定から作った文で、外部のデータや個人情報は使っていません。
-2. Adaption の AutoScientist で `Qwen/Qwen3-4B-Base` を LoRA で学習する（run `da58798b`、ベースモデルに対する勝率 **91.5%**）。学習データ約6,400件に、Adaption の拡張で分野の近いデータ13,500件と一般データ4,000件を足して約2万4千件にし、5回の試行で設定を調整しました。以前は `Qwen/Qwen3.5-9B`（run `49a135d9`、勝率77.5%）でした。
+2. Adaption の AutoScientist で `Qwen/Qwen3-4B-Base` を LoRA で学習する（run `89b0ceae`、ベースモデルに対する勝率 **92.6%**）。学習データ約6,400件に、Adaption の拡張で分野の近いデータ26,000件と一般データ8,000件を足して約4万件にし、4回の試行で設定を調整しました。その前は約2万4千件で学習した run `da58798b`（勝率91.5%）でした。以前は `Qwen/Qwen3.5-9B`（run `49a135d9`、勝率77.5%）でした。
 3. Colab（GPU）で学習済みモデルを読み込み、130の場面について文を書かせる（`adaption/leaklock_generate_colab_4b.ipynb`、場面の一覧は `adaption/colab_prompts.json`）。
 4. `tools/build_ai_text.py` で `js/ai_text.js` に変換する。見出しや太字を外し、画面に収まる長さに切る。今のルールと合わない文（WAVE の話、敵の名前が出る予兆、ほかのステージの場所が出る文など）は落とす。
 
 ### 学習し直したモデルの文に差し替える
 ```
-python3 tools/build_ai_text.py adaption/generated/leaklock_generated_run3_4b.json da58798b-e655-4758-9ce1-adbfe09456f8 0.9147 Qwen/Qwen3-4B-Base
+python3 tools/build_ai_text.py adaption/generated/leaklock_generated_run4_4b.json 89b0ceae-0925-4b5f-a60f-b96e1a994a5d 0.9262 Qwen/Qwen3-4B-Base
 ```
-`js/ai_text.js` だけが書き換わります。ゲーム側の変更はいりません。今入っている文は3回目の学習（`Qwen/Qwen3-4B-Base`、run `da58798b`、勝率91.5%）のものです。モデルが書いた元の文は `adaption/generated/leaklock_generated_run3_4b.json` にあり、上のコマンドで今の `js/ai_text.js` がそのまま作り直せます。
+`js/ai_text.js` だけが書き換わります。ゲーム側の変更はいりません。今入っている文は4回目の学習（`Qwen/Qwen3-4B-Base`、run `89b0ceae`、勝率92.6%）のものです。モデルが書いた元の文は `adaption/generated/leaklock_generated_run4_4b.json` にあり、上のコマンドで今の `js/ai_text.js` がそのまま作り直せます。
 
 ### 注意：Colab で LoRA を読み込むとき
 Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.language_model.layers…`）と、Colab で読み込んだモデルの名前が合わず、エラーを出さずに読み込みが飛ばされることがありました（学習後の文が、実は学習前と同じになる）。ノートブックの確認セル（`colab_check_adapter.py`）で、`layers.N.…lora_A/B` の部分で突き合わせて入れ直しています。
@@ -166,7 +166,8 @@ Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.lang
 | `leaklock_generate_colab_4b.ipynb`・`colab_prompts.json` | Colab で学習済みモデル（Qwen3 4B Base）に文を書かせるノートブックと、書かせる130の場面 |
 | `leaklock_generate_colab.ipynb` | 以前の Qwen3.5 9B 用のノートブック |
 | `colab_check_adapter.py` | LoRA がきちんと読み込まれたかを確かめるセル（上の「注意」を参照） |
-| `generated/leaklock_generated_run3_4b.json` | 今ゲームに入っている、学習済みモデル（Qwen3 4B Base）が書いた文（学習前のモデルの文も比較用に入っています） |
+| `generated/leaklock_generated_run4_4b.json` | 今ゲームに入っている、学習済みモデル（Qwen3 4B Base・run `89b0ceae`）が書いた文（学習前のモデルの文も比較用に入っています） |
+| `generated/leaklock_generated_run3_4b.json` | 以前の、学習済みモデル（Qwen3 4B Base）が書いた文（学習前のモデルの文も比較用に入っています） |
 | `generated/leaklock_generated_run2_fixed.json` | 以前の Qwen3.5 9B が書いた文 |
 
 ## 使用した素材・ツールと出典
@@ -217,7 +218,7 @@ Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.lang
 | `aiNoRepeat` | 予兆の「町の声」（AI）を、1ステージに同じ文は1回までにする | `false` |
 
 ### Adaption（学習したモデルとAIの文）への影響
-- 学習したモデル（run `da58798b`）、学習データ、`js/ai_text.js` の文はどれも変えていません。AutoScientist の勝率にも影響はありません。
+- 学習したモデル、学習データ、`js/ai_text.js` の文はどれも変えていません。AutoScientist の勝率にも影響はありません。
 - AOI の言葉を短くしたので、ゲームオーバー時の AI のひとこと（平均約126字）だけが長く見えないよう、表示を短くしました（`aiShort`）。
 - 本番を長くすると、同じ「町の声」がくり返し出るので、1ステージ1回までにしました（`aiNoRepeat`）。文が足りなくなったら出しません。
 - ためしステージは今の練習と同じステージ id のままなので、町の声の選び方は変わりません（練習ではもともと出ません）。
