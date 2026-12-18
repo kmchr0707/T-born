@@ -1328,6 +1328,7 @@ function useUlt(src) {
   const c = $("cutin"); c.querySelector("b").textContent = sk(U); c.querySelector("p").textContent = U.name + "：" + U.real;
   if (V2.ultFx) { // 用語ごとの演出。カットインは短くして、マップの演出を見せる
     ultFx(u, S.log.filter(l => l.type === "block").length - nBlocks0);
+    if (window.LL_ULT) LL_ULT.play(u, { name: sk(U), term: U.name, hits: S.log.filter(l => l.type === "block").length - nBlocks0 }); // 派手な演出と専用の効果音（ult_show.js）
     c.dataset.u = u; c.classList.add("short");
   } else c.classList.remove("short");
   c.hidden = false; c.classList.remove("go"); void c.offsetWidth; c.classList.add("go");
