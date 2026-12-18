@@ -294,7 +294,42 @@ function flowPage(idx) {
     <li>時間がたつと新しい敵が加わり、そのたびに予算が＋2（上限あり）。</li>
     ${st.boss ? "<li>ボスの最後の形態では、偽の依頼を見破り、社外AIへの流出も止めよう。</li>" : ""}</ul>`;
 }
+// rules.v2.drill：ためしステージ。読むページを減らし、1回目は案内つきで置き、2回目は自分で予兆を見て守る
+const firstLine = t => (t.match(/^[^。！]*[。！]/) || [t])[0];
+function buildTry(idx, keys) {
+  const st = D.stages[idx], ults = drillUlts(idx), steps = [];
+  const names = keys.map(k => k === "verify" ? "「別の方法で確かめる」" : `「${drillName(k)}」`).concat(ults.map(u => `必殺技「${sk(D.ultimates[u])}」`));
+  steps.push({ wait: "pages", pages: [`<h4>ためしステージ</h4><h3>${esc(st.place)}</h3><p>新しい守りを、本番の前にさわってみよう。</p>
+    <p class="term">${names.map(esc).join("　")}</p><p><small>ここでは負けない。維持費もクールタイムもない。</small></p>`],
+    lastRow: `<button class="ok" id="dGo">ためしてみる</button><button id="dSkip" ${drilled.has(st.id) ? "" : "hidden"}>飛ばして本番へ</button>` });
+  keys.forEach(k => {
+    const d = D.drills[k], e = D.enemies[d.enemy || d.boss], name = drillName(k);
+    if (k === "verify") {
+      steps.push({ setup: k, wait: "block", text: `「${e.name}」の電話が来る！カードの「別の方法で確かめる」を押そう。` });
+    } else {
+      const where = d.place ? `「${st.nodes.find(x => x.id === d.place).name}」へ！` : "ボタンを押すだけ！";
+      steps.push({ setup: k, wait: "place:" + k, only: [k], at: d.place, text: `「${e.name}」が来る！「${name}」を${d.place ? where : "使おう。" + where}` });
+      if (!d.noBlock) steps.push({ wait: "block", text: "時間が動くよ。見てて！" });
+    }
+    steps.push({ wait: "auto", sec: 3, text: (d.noBlock ? "" : "止めた！") + firstLine(d.after) });
+    // 2回目：案内なしで、自分で予兆を見て守る（止められなかったら、もう一度）
+    if (!d.noBlock && k !== "verify" && !d.boss) steps.push({ setup: k, wait: "block", free: true, text: `今度は自分で！予兆を見て「${name}」で守ろう。` });
+  });
+  ults.forEach(u => {
+    const U = D.ultimates[u], src = ultSrc(u);
+    steps.push({ ult: src, wait: "ult:" + src, text: `新しい必殺技「${sk(U)}」！右の必殺技ボタンを押してみて。` });
+    steps.push({ wait: "auto", sec: 3.5, text: `発動！${firstLine(U.desc)}` });
+  });
+  const all = [...new Set(st.waves.flat().concat(st.boss ? [st.boss] : []))];
+  steps.push({ wait: "pages", pages: [`<h4>早見カード</h4><h3>この予兆なら、この守り</h3>
+    <ul class="pairs">${keys.map(k => `<li><span>${esc(D.drills[k].sign)}</span><b>${esc(drillName(k))}</b></li>`).join("")}${ults.map(u => `<li><span>ピンチのとき（${esc(firstLine(D.ultimates[u].desc))}）</span><b>${esc(sk(D.ultimates[u]))}</b></li>`).join("")}</ul>
+    <p class="wave-line">${enemyLine(all)}</p>
+    <p><small>本番は ${clock(st.time)}。止まらずに敵が来るよ。早見カードは「守りの対応表」でいつでも見られる。</small></p>`],
+    lastRow: `<button class="ok" id="dGo">本番を始める</button>`, end: true });
+  return steps;
+}
 function buildDrill(idx, keys) {
+  if (V2.drill) return buildTry(idx, keys);
   const st = D.stages[idx], ults = drillUlts(idx), n = keys.length + ults.length, steps = [];
   steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
     <p>このステージから、新しい守りが使えるようになる。本番の前に、ゲームの中で一回ずつ試してみよう。</p>
@@ -345,7 +380,8 @@ function drillSetup(k) {
   Object.entries(d.pre || {}).forEach(([id, l]) => (S.placed[id] = [...l]));
   if (d.enemy) {
     const sp = D.attacks[d.enemy] || {};
-    const lead = d.noBlock ? warnSec() + 6 : k === "verify" ? 2 : 3;
+    // ためしステージの2回目（自分で守る）は時間が止まらないので、予兆を読んで置けるだけの間をあける
+    const lead = d.noBlock ? warnSec() + 6 : curTut() && curTut().free ? 8 : k === "verify" ? 2 : 3;
     S.spawns.push({ time: S.t + lead, enemy: d.enemy, at: d.at || first, hint: sp.hint || D.enemies[d.enemy].method });
   }
   S.mapDirty = S.dirty = true;
@@ -444,10 +480,11 @@ function say(text, head, more, foe) {
   if (!V2.softTips) return;
   let box = $("says");
   if (!box) { box = document.createElement("div"); box.id = "says"; box.setAttribute("aria-live", "polite"); document.body.append(box); }
-  const el = document.createElement("button");
-  el.type = "button"; el.className = "say";
-  el.innerHTML = `<span class="sface">${foe ? foeArt(foe, 44) : AOI_FACE}</span><span><b>先輩アオイ</b>${esc(text)}${more ? "<small>押すとくわしく ▶</small>" : ""}</span>`;
-  el.onclick = () => { el.remove(); if (more) memoPage(head || text, more); };
+  // ひとこと自体は押せない（下のマップを押すじゃまをしない）。「くわしく」だけ押せる
+  const el = document.createElement("div");
+  el.className = "say";
+  el.innerHTML = `<span class="sface">${foe ? foeArt(foe, 44) : AOI_FACE}</span><span><b>先輩アオイ</b>${esc(text)}${more ? '<button type="button">くわしく ▶</button>' : ""}</span>`;
+  if (more) el.querySelector("button").onclick = () => { el.remove(); memoPage(head || text, more); };
   box.prepend(el);
   while (box.children.length > 2) box.lastChild.remove();
   pop(el, 0);
@@ -1075,8 +1112,38 @@ function clickAction(id) {
   S.mapNote = S.sel ? `${nm(a)}：${a.desc} 置く場所をタップ。` : "";
   S.mapDirty = S.dirty = true;
 }
+// ===== 必殺技ごとの演出（rules.v2.ultFx）=====
+// マップの上に、必殺技のもとになった用語に合わせた絵を2秒ほど重ねる（素材は使わず、HTMLとCSSのアニメーションだけ）
+function ultFx(u, hits) {
+  const map = $("map"), board = $("board");
+  if (!map || !board) return;
+  const mr = map.getBoundingClientRect(), br = board.getBoundingClientRect();
+  const layer = document.createElement("div");
+  layer.className = "ultfx fx-" + u; layer.setAttribute("aria-hidden", "true");
+  layer.style.cssText = `left:${mr.left - br.left}px;top:${mr.top - br.top}px;width:${mr.width}px;height:${mr.height}px`;
+  const at = (n, cls, html) => `<i class="${cls}" style="left:${n.x}%;top:${n.y}%">${html || ""}</i>`;
+  const nodes = kind => S.st.nodes.filter(n => !kind || [].concat(kind).includes(n.kind));
+  const foes = () => S.enemies.map(en => node(where(en))).filter(Boolean);
+  const rain = n => at(n, "rain", Array.from({ length: 6 }, (_, i) => `<b style="animation-delay:${i * .12}s;left:${i * 16 + 4}%">${"#%&$@*01".split("").sort(() => Math.random() - .5).join("")}</b>`).join(""));
+  const parts = {
+    firewall: nodes("entrance").map(n => at(n, "flame", "<b></b><b></b><b></b>")).join(""),
+    mfa: nodes("entrance").map(n => at(n, "lock2", "<b>🔒</b><b>🔒</b><em>認証コード ✓</em>")).join(""),
+    sweep: `<i class="scan"></i>` + nodes(["shared", "exit"]).map(n => at(n, "check", "✓")).join(""),
+    zeroday: nodes("entrance").map(n => at(n, "patch", "PATCH")).join(""),
+    soc: `<i class="grid4"></i>` + (foes().length ? foes() : nodes(["desk", "shared"])).map(n => at(n, "aim", "")).join(""),
+    zerotrust: S.st.path.map(id => at(node(id), "gate", "VERIFY")).join(""),
+    encrypt: nodes("vault").map(rain).join(""),
+    restore: `<i class="rewind">⟲</i>` + nodes(["desk", "shared", "vault"]).map(n => at(n, "ice", "")).join(""),
+    blackbox: `<i class="box"></i><i class="ring"></i><i class="ring r2"></i><i class="ring r3"></i>`,
+    deepfake: `<i class="fake"><b>?</b><em>FAKE DETECTED</em></i>`
+  };
+  layer.innerHTML = (parts[u] || "") + (hits ? `<i class="hits">×${hits} 撃退！</i>` : "");
+  board.appendChild(layer);
+  setTimeout(() => layer.remove(), reduceMotion() ? 800 : 2400);
+}
 function useUlt(src) {
   const u = ULT_OF[src], U = D.ultimates[u];
+  const nBlocks0 = S.log.filter(l => l.type === "block").length;
   S.skill[src] = 0; S.ultUsed[src] = true; if (R.ultCooldown && !S.st.tutorial) S.ultLock[src] = S.t + R.ultCooldown; book.add(u); store.set("book", [...book]);
   if (U.sec) S.active[u] = S.t + U.sec;
   if (u === "zeroday" || u === "blackbox") S.cracks.clear();
@@ -1086,8 +1153,12 @@ function useUlt(src) {
   addLog("info", `必殺技「${sk(U)}」発動！${U.desc}`, U.name);
   S.mapDirty = S.dirty = true;
   const c = $("cutin"); c.querySelector("b").textContent = sk(U); c.querySelector("p").textContent = U.name + "：" + U.real;
+  if (V2.ultFx) { // 用語ごとの演出。カットインは短くして、マップの演出を見せる
+    ultFx(u, S.log.filter(l => l.type === "block").length - nBlocks0);
+    c.dataset.u = u; c.classList.add("short");
+  } else c.classList.remove("short");
   c.hidden = false; c.classList.remove("go"); void c.offsetWidth; c.classList.add("go");
-  clearTimeout(useUlt.tm); useUlt.tm = setTimeout(() => (c.hidden = true), 2600);
+  clearTimeout(useUlt.tm); useUlt.tm = setTimeout(() => (c.hidden = true), V2.ultFx ? 1300 : 2600);
 }
 
 const script = () => (S && S.script) || D.tutorial;
@@ -1248,6 +1319,7 @@ function renderSide() {
     + prog.map(s => `<p class="meter">${esc(ACT[s] ? sk(ACT[s]) : "確かめる")} → ${esc(sk(D.ultimates[ULT_OF[s]]))}：${ultLockLeft(s) > 0 ? `<span style="color:var(--gold)">クールタイム中・あと約${Math.ceil(ultLockLeft(s) / 10) * 10}秒</span>` : `${S.ultUsed[s] ? "再充電" : "理解ゲージ"} <span style="display:inline-block;width:60px;height:6px;border:1px solid var(--gold);vertical-align:middle"><span style="display:block;height:100%;width:${(S.skill[s] || 0) / ultNeed(s) * 100}%;background:var(--gold)"></span></span> ${S.skill[s] || 0} / ${ultNeed(s)}`}</p>`).join("");
   const act = Object.keys(S.active).filter(on).map(k => `${sk(D.ultimates[k])}（${S.active[k] - S.t > 500 ? "ステージ中" : "のこり" + Math.ceil(S.active[k] - S.t) + "秒"}）`);
   if (act.length) u += `<p>発動中：${esc(act.join("、"))}</p>`;
+  if (V2.ultFx) { const on1 = Object.keys(S.active).filter(on)[0] || ""; if ($("board").dataset.ult !== on1) $("board").dataset.ult = on1; } // 効いている間はマップのふちが光る
   // 同じ内容なら書き換えない（光るアニメーションを止めないため）
   if (renderSide.ults !== u) {
     renderSide.ults = u; $("ults").innerHTML = u;

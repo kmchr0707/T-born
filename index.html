@@ -674,6 +674,8 @@
         label = '「' + (action.skill || action.name) + '」を押す';
         hint = !!byId('hints').querySelector('[data-k]');
       }
+    } else if (step?.wait === 'block' && step.free) {
+      // ためしステージの2回目は自分で守るので、注目の案内は出さない
     } else if (step?.wait === 'block') {
       mode = '観察';
       if (step.setup === 'verify') {

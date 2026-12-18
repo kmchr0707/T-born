@@ -632,12 +632,13 @@ button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
   .guide2 .face svg{width:44px;height:44px}
 }
 /* softTips：止めない「ひとこと」 */
-#says{position:fixed;left:16px;bottom:16px;z-index:6;display:flex;flex-direction:column;gap:6px;max-width:min(380px,calc(100vw - 32px));pointer-events:none}
+#says{position:fixed;right:calc(380px + max(16px,2vw) + 28px);bottom:24px;z-index:6;display:flex;flex-direction:column;gap:6px;max-width:min(380px,calc(100vw - 32px));pointer-events:none}
 .tut:not([hidden])~#says{bottom:190px}
-#says .say{pointer-events:auto;display:grid;grid-template-columns:36px 1fr;gap:8px;align-items:center;text-align:left;padding:7px 10px;min-height:0;background:#071116f2;border:1px solid var(--lock);border-left:4px solid var(--gold);color:var(--ink);font-size:15px;line-height:1.45;box-shadow:0 0 20px #0008;opacity:.96}
+#says .say{pointer-events:none;display:grid;grid-template-columns:36px 1fr;gap:8px;align-items:center;text-align:left;padding:7px 10px;min-height:0;background:#071116f2;border:1px solid var(--lock);border-left:4px solid var(--gold);color:var(--ink);font-size:15px;line-height:1.45;box-shadow:0 0 20px #0008;opacity:.96}
 #says .say b{display:block;font:700 12px var(--mono);color:var(--lock)}
-#says .say small{display:block;margin-top:2px;font-size:12px;color:var(--gold)}
+#says .say button{pointer-events:auto;display:block;margin-top:4px;min-height:32px;padding:2px 10px;font-size:12px;color:var(--gold);background:transparent;border:1px solid var(--gold)}
 #says .sface svg,#says .sface img{width:36px;height:36px;display:block}
+@media(max-width:1180px){#says{right:calc(320px + max(16px,2vw) + 28px)}}
 @media(max-width:900px){#says{left:8px;right:8px;bottom:calc(var(--abar,202px) + 8px)}#says .say{font-size:14px}}
 /* 先輩のメモ */
 .mbox dl.memo{margin:0}
@@ -645,3 +646,68 @@ button.town-pin:enabled:hover{background:#153a43;color:white;border-color:white}
 .mbox dl.memo dd{margin:4px 0 0}
 /* AIのひとことの「続きを読む」 */
 .ai-advice details summary{cursor:pointer;color:#b18cff;font-size:13px;margin-top:4px}
+
+/* ===== 必殺技ごとの演出（rules.v2.ultFx）===== */
+.cutin.short.go{animation:cut 1.3s both}
+.ultfx{position:absolute;z-index:4;pointer-events:none;overflow:hidden}
+.ultfx>i{position:absolute;transform:translate(-50%,-50%);font-style:normal}
+.ultfx .hits{left:50%;top:14%;font:800 34px var(--mono);color:#fff;text-shadow:0 0 18px var(--gold);animation:fxPop 2.2s ease both}
+@keyframes fxPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}25%,80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0}}
+@keyframes fxFade{0%{opacity:0}12%,75%{opacity:1}100%{opacity:0}}
+/* ファイアウォール：入口に炎の壁 */
+.fx-firewall .flame{width:9%;height:30%;display:flex;gap:2px;align-items:flex-end;animation:fxFade 2.3s both}
+.fx-firewall .flame b{flex:1;height:100%;background:linear-gradient(0deg,#ff3b1f,#ff9f1c 55%,#ffd23f00);border-radius:50% 50% 10% 10%;transform-origin:bottom;animation:flame .35s ease-in-out infinite alternate}
+.fx-firewall .flame b:nth-child(2){animation-delay:.12s;height:85%}.fx-firewall .flame b:nth-child(3){animation-delay:.24s;height:92%}
+@keyframes flame{from{transform:scaleY(.75)}to{transform:scaleY(1.08)}}
+/* 多要素認証：鍵が2つかかり、確認画面が出る */
+.fx-mfa .lock2{display:flex;gap:6px;font-size:34px;animation:fxFade 2.3s both}
+.fx-mfa .lock2 b{animation:slam .45s cubic-bezier(.2,1.6,.4,1) both}.fx-mfa .lock2 b+b{animation-delay:.3s}
+.fx-mfa .lock2 em{position:absolute;left:110%;top:0;white-space:nowrap;font:700 13px var(--mono);color:#062a22;background:var(--lock);padding:4px 8px;border-radius:6px;animation:fxPop 2s .5s both}
+@keyframes slam{from{opacity:0;transform:translateY(-40px) scale(1.6)}to{opacity:1;transform:none}}
+/* 一斉パトロール：スキャンの光が走り、チェックがつく */
+.fx-sweep .scan{left:50%;top:0;width:100%;height:6px;transform:translateX(-50%);background:linear-gradient(90deg,#0000,#2ef2c0,#0000);box-shadow:0 0 24px #2ef2c0;animation:scanDown 1.6s ease-in-out both}
+@keyframes scanDown{from{top:0}to{top:100%}}
+.fx-sweep .check{font:800 36px var(--mono);color:var(--lock);text-shadow:0 0 12px #2ef2c0;animation:fxPop 2s .6s both}
+/* ゼロデイパッチ：ひびにパッチが貼られる */
+.fx-zeroday .patch{font:800 14px var(--mono);color:#1a1000;background:var(--gold);padding:6px 14px;transform:translate(-50%,-50%) rotate(-12deg);box-shadow:0 0 18px #ffd23f;animation:patch 2.2s both}
+@keyframes patch{0%{opacity:0;transform:translate(-50%,-50%) rotate(-12deg) scale(2.2)}18%{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}80%{opacity:1}100%{opacity:0}}
+/* SOC：監視モニターの分割画面と照準 */
+.fx-soc .grid4{inset:0;left:50%;top:50%;width:100%;height:100%;background:linear-gradient(#39c6ff55,#39c6ff55) 50% 0/2px 100% no-repeat,linear-gradient(#39c6ff55,#39c6ff55) 0 50%/100% 2px no-repeat,#39c6ff12;animation:fxFade 2.2s both}
+.fx-soc .aim{width:70px;height:70px;border:3px solid #ff3b5c;border-radius:50%;box-shadow:0 0 14px #ff3b5c;animation:aim 1.8s both}
+.fx-soc .aim::before,.fx-soc .aim::after{content:"";position:absolute;background:#ff3b5c;left:50%;top:-14px;width:2px;height:98px;transform:translateX(-50%)}
+.fx-soc .aim::after{top:50%;left:-14px;width:98px;height:2px;transform:translateY(-50%)}
+@keyframes aim{0%{opacity:0;transform:translate(-50%,-50%) scale(2)}30%{opacity:1;transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(.3)}}
+/* ゼロトラスト：通路ごとに確認のゲート */
+.fx-zerotrust .gate{font:700 12px var(--mono);color:#39c6ff;border:2px solid #39c6ff;padding:18px 8px 4px;background:#39c6ff22;animation:fxPop 2.2s both}
+.fx-zerotrust .gate:nth-child(2){animation-delay:.15s}.fx-zerotrust .gate:nth-child(3){animation-delay:.3s}
+/* 暗号化：金庫の中身が文字の雨に */
+.fx-encrypt .rain{width:160px;height:150px}
+.fx-encrypt .rain b{position:absolute;top:-30%;writing-mode:vertical-rl;font:700 14px var(--mono);color:#b18cff;text-shadow:0 0 8px #b18cff;animation:rain 1.6s linear both}
+@keyframes rain{from{transform:translateY(-20%);opacity:0}20%{opacity:1}to{transform:translateY(80%);opacity:0}}
+/* バックアップ復旧：氷が割れて、時計が巻き戻る */
+.fx-restore .rewind{left:50%;top:50%;font-size:110px;color:#39c6ff;text-shadow:0 0 24px #39c6ff;animation:rewind 1.8s ease-out both}
+@keyframes rewind{from{opacity:0;transform:translate(-50%,-50%) rotate(360deg) scale(.4)}30%{opacity:1}to{opacity:0;transform:translate(-50%,-50%) rotate(0) scale(1.2)}}
+.fx-restore .ice{width:150px;height:62px;background:linear-gradient(135deg,#bfeaffcc,#39c6ff55);clip-path:polygon(0 0,40% 10%,55% 0,100% 15%,90% 60%,100% 100%,50% 85%,0 100%,10% 50%);animation:shatter 1.4s both}
+@keyframes shatter{0%,30%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.5) rotate(8deg)}}
+/* ブラックボックステスト：黒い箱からレーダーの波 */
+.fx-blackbox .box{left:50%;top:50%;width:54px;height:54px;background:#000;border:2px solid var(--gold);box-shadow:0 0 20px #ffd23f;animation:fxFade 2.3s both}
+.fx-blackbox .ring{left:50%;top:50%;width:60px;height:60px;border:2px solid var(--gold);border-radius:50%;animation:ring 1.6s ease-out both}
+.fx-blackbox .r2{animation-delay:.35s}.fx-blackbox .r3{animation-delay:.7s}
+@keyframes ring{from{opacity:1;transform:translate(-50%,-50%) scale(1)}to{opacity:0;transform:translate(-50%,-50%) scale(14)}}
+/* ディープフェイク検知：偽の顔がノイズで崩れる */
+.fx-deepfake .fake{left:50%;top:50%;text-align:center;animation:fxFade 2.3s both}
+.fx-deepfake .fake b{display:block;font:800 90px var(--mono);color:#ff3b5c;animation:glitch .18s steps(2) infinite}
+.fx-deepfake .fake em{font:800 22px var(--mono);font-style:normal;color:#fff;letter-spacing:.1em;text-shadow:2px 0 #ff3b5c,-2px 0 #39c6ff}
+@keyframes glitch{0%{transform:translate(3px,-2px);text-shadow:-4px 0 #39c6ff}50%{transform:translate(-3px,2px);text-shadow:4px 0 #2ef2c0}100%{transform:none}}
+/* 必殺技が効いている間、マップのふちを技の色で光らせる */
+#board[data-ult="firewall"]{box-shadow:inset 0 0 0 2px #ff6a1f,0 0 22px #ff6a1f66}
+#board[data-ult="mfa"],#board[data-ult="zeroday"],#board[data-ult="blackbox"]{box-shadow:inset 0 0 0 2px #ffd23f,0 0 22px #ffd23f55}
+#board[data-ult="sweep"]{box-shadow:inset 0 0 0 2px #2ef2c0,0 0 22px #2ef2c055}
+#board[data-ult="zerotrust"]{box-shadow:inset 0 0 0 2px #39c6ff,0 0 22px #39c6ff55}
+#board[data-ult="encrypt"]{box-shadow:inset 0 0 0 2px #b18cff,0 0 22px #b18cff55}
+#board[data-ult="deepfake"]{box-shadow:inset 0 0 0 2px #ff3b5c,0 0 22px #ff3b5c55}
+@media(prefers-reduced-motion:reduce){.ultfx *{animation-duration:.01s!important}}
+/* 演出があるときは、カットインを上に小さく出して、マップの演出が見えるようにする */
+.cutin.short{top:84px;padding:8px 16px}
+.cutin.short b{font-size:clamp(22px,3.4vw,32px)}
+.cutin.short p{display:none}
