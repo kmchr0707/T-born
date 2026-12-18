@@ -88,7 +88,7 @@ ShipLabHackathonの作品
 
 ### Adaptionについて
 
-このプロトタイプの振り返り文と「その後の町」の文章は、まだ固定の文章です。今後、Adaptionで学習させたAIが状況に合わせて書く形に置き換える予定です。
+Adaption で学習したAIの文をどこで使っているかは、下の「Adaption を使った部分」にまとめています。
 
 ### ステージ前の守りの練習
 
@@ -134,16 +134,16 @@ ShipLabHackathonの作品
 - **ゲームオーバー時の「アオイ先輩のひとこと」**：負けた理由（情報ゲージ／業務ゲージ）と、最後に漏らした敵が同じ文を選んで出します。
 
 ### 作り方
-1. ゲームのデータから学習データを作る（`adaption/gen_recap.py`・`gen_more.py`・`combine.py`、約6,400件）。
+1. ゲームのデータ（`adaption/data.json`）から学習データを作る（`adaption/gen_recap.py`・`gen_more.py`・`combine.py`、約6,400件）。学習データはすべてゲームの設定から作った文で、外部のデータや個人情報は使っていません。
 2. Adaption の AutoScientist で `Qwen/Qwen3.5-9B` を LoRA で学習する。
-3. Colab（GPU）で学習済みモデルを読み込み、130の場面について文を書かせる（`leaklock_generate_colab.ipynb`）。
+3. Colab（GPU）で学習済みモデルを読み込み、130の場面について文を書かせる（`adaption/leaklock_generate_colab.ipynb`、場面の一覧は `adaption/colab_prompts.json`）。
 4. `tools/build_ai_text.py` で `js/ai_text.js` に変換する。見出しや太字を外し、画面に収まる長さに切る。今のルールと合わない文（WAVE の話、敵の名前が出る予兆、ほかのステージの場所が出る文など）は落とす。
 
 ### 学習し直したモデルの文に差し替える
 ```
-python3 tools/build_ai_text.py leaklock_generated_run2.json 49a135d9-2d45-4142-a021-e746ca2ddd78 0.7753
+python3 tools/build_ai_text.py adaption/generated/leaklock_generated_run2_fixed.json 49a135d9-2d45-4142-a021-e746ca2ddd78 0.7753
 ```
-`js/ai_text.js` だけが書き換わります。ゲーム側の変更はいりません。今入っている文は2回目の学習（run `49a135d9`、勝率77.5%）のものです。
+`js/ai_text.js` だけが書き換わります。ゲーム側の変更はいりません。今入っている文は2回目の学習（run `49a135d9`、勝率77.5%）のものです。モデルが書いた元の文は `adaption/generated/leaklock_generated_run2_fixed.json` にあり、上のコマンドで今の `js/ai_text.js` がそのまま作り直せます。
 
 ### 注意：Colab で LoRA を読み込むとき
 Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.language_model.layers…`）と、Colab で読み込んだモデルの名前が合わず、エラーを出さずに読み込みが飛ばされることがありました（学習後の文が、実は学習前と同じになる）。ノートブックの確認セル（`colab_check_adapter.py`）で、`layers.N.…lora_A/B` の部分で突き合わせて入れ直しています。
@@ -152,3 +152,24 @@ Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.lang
 - 新しい守りに加えて、そのステージで新しく覚醒できるようになる必殺技も、本番前の練習で一度押してみます（練習中は理解ゲージを満タンにしておきます）。練習の最初とまとめのページにも、新しい必殺技を並べます。
 - これで、守り・敵・必殺技のどれかが新しく出るステージでは、必ず本番前に練習があります（初回のみ。設定の「チュートリアルと練習をもう一度見る」で何度でも見られます）。
 - **前の形に戻したいとき**：`js/data.js` の `rules.drillUlts` を `false` にすると、必殺技の練習だけを外せます（守りの練習は残ります）。まるごと戻すときは、GitHub のこの PR のページにある「Revert」ボタンで、変更をそのまま取り消す PR を作れます。
+
+### `adaption/` フォルダの中身
+| ファイル | 中身 |
+| --- | --- |
+| `data.json` | 学習データの元にしたゲームのデータ（敵・守り・ステージ） |
+| `gen_recap.py`・`gen_more.py`・`combine.py` | 学習データ（CSV）を作るスクリプト。CSVは大きいので、リポジトリには入れていません（スクリプトで作り直せます） |
+| `gen_hints.py`・`leaklock_hints_seed.csv` | 予兆の文の見本を作るスクリプトと、その出力 |
+| `leaklock_generate_colab.ipynb`・`colab_prompts.json` | Colab で学習済みモデルに文を書かせるノートブックと、書かせる130の場面 |
+| `colab_check_adapter.py` | LoRA がきちんと読み込まれたかを確かめるセル（上の「注意」を参照） |
+| `generated/leaklock_generated_run2_fixed.json` | 学習済みモデルが書いた文（学習前のモデルの文も比較用に入っています） |
+
+## 使用した素材・ツールと出典
+| 対象 | 使ったもの | ライセンス・出典 |
+| --- | --- | --- |
+| 敵キャラクターのイラスト | ChatGPT（OpenAI）の画像生成AI（2026年12月17日生成）。企画・設定は制作チーム | [OpenAI 利用規約](https://openai.com/policies/terms-of-use/) に従って使用 |
+| 予兆の「町の声」・「アオイ先輩のひとこと」 | Adaption（AutoScientist）で LoRA 学習した `Qwen/Qwen3.5-9B` | ベースモデル：[Qwen/Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B)（Apache License 2.0） |
+| 文字（フォント） | JetBrains Mono、Noto Sans JP（Google Fonts から読み込み） | [SIL Open Font License 1.1](https://openfontlicense.org/) |
+| プログラムの作成 | 制作チームが Claude Code（Anthropic）を使って作成 | — |
+
+- ゲームのストーリー・町・敵はすべてオリジナルです。情報セキュリティの用語（ファイアウォール、多要素認証など）は一般的な用語として使っていて、実在の事件や会社を特定できる書き方はしていません。
+- 外部のライブラリは使っていません（ブラウザだけで動きます）。
