@@ -233,11 +233,14 @@
         !Array.isArray(s.script) || guided.has(s.script)) return;
     guided.add(s.script);
     // あいさつの直後に、既存のゲージ強調と「次へ」を使って説明する。
-    s.script.splice(1, 0, ...[
-      'お客さんの情報を守ろう！　情報が漏れると、情報ゲージが減るよ。',
-      '扉を閉めすぎると、仕事が進まず業務ゲージが減るよ。本番では、どっちもゼロにしないようにね！',
-      '守りを置くと予算を使うよ。時間がたつと増えるから、まずは1つ置いてみよう！'
-    ].map(text => ({ text, wait: 'next', focus: 'hud' })));
+    s.script.splice(1, 0,
+      { wait: 'next', text: '今日の仕事は、町のネットショップの見張りだよ。店長さんから、ちょっと気になる話を聞いたんだ。' },
+      { wait: 'next', focus: 'hud', text: '誰かがお客さんの名前や住所を狙ってるんだって。外に漏れると、この情報ゲージが減るよ。' },
+      { wait: 'next', focus: 'hud', text: 'ずっと扉を閉めておけば安心？　でも、それじゃ注文も受けられなくて、業務ゲージが減っちゃうんだ。' },
+      { wait: 'next', text: '本番では、どっちのゲージもゼロになったら負け。だから、敵が来たときだけ扉を閉めよう！' },
+      { wait: 'next', focus: 'hud', text: '扉を置くお金は、この予算から出すよ。使っても時間がたつとまた増えるんだ。' },
+      { wait: 'next', text: 'あれ？　入口を見て！　誰かが合鍵で入ろうとしてるよ。' }
+    );
   }
   const observer = new MutationObserver(addGaugeGuide);
   observer.observe(document.getElementById('game'), { attributes: true, attributeFilter: ['hidden'] });
