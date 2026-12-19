@@ -233,11 +233,30 @@
         !Array.isArray(s.script) || guided.has(s.script)) return;
     guided.add(s.script);
     // あいさつの直後に、既存のゲージ強調と「次へ」を使って説明する。
+    // 最初のセリフはすでに文字送りが始まっているので、自己紹介までを表示する。
+    const line = document.getElementById('tutText');
+    const original = s.script[0].text;
+    const greeting = original.split('守りのコマンド')[0];
+    if (greeting && greeting !== original) {
+      s.script[0].text = greeting;
+      const intro = new MutationObserver(trimIntro);
+      function trimIntro() {
+        const shown = line.textContent;
+        if (s.tut !== 0 || window.LL_DEBUG.S !== s || shown === original) intro.disconnect();
+        if (s.tut === 0 && window.LL_DEBUG.S === s && shown.startsWith(greeting) && shown !== greeting) {
+          line.textContent = greeting;
+        }
+      }
+      intro.observe(line, { childList: true });
+      trimIntro();
+    }
+    const door = s.script[1]?.do?.match(/「[^」]+」/)?.[0] || '「扉を閉める」';
     s.script.splice(1, 0,
       { wait: 'next', text: '今日の仕事は、町のネットショップの見張りだよ。店長さんから、ちょっと気になる話を聞いたんだ。' },
       { wait: 'next', focus: 'hud', text: '誰かがお客さんの名前や住所を狙ってるんだって。外に漏れると、この情報ゲージが減るよ。' },
       { wait: 'next', focus: 'hud', text: 'ずっと扉を閉めておけば安心？　でも、それじゃ注文も受けられなくて、業務ゲージが減っちゃうんだ。' },
       { wait: 'next', text: '本番では、どっちのゲージもゼロになったら負け。だから、敵が来たときだけ扉を閉めよう！' },
+      { wait: 'next', focus: 'actions', text: `扉を閉めるには、「守り」の中の${door}を使うよ。こんなふうに、お店を守るために選ぶボタンが「守りのコマンド」だよ。` },
       { wait: 'next', focus: 'hud', text: '扉を置くお金は、この予算から出すよ。使っても時間がたつとまた増えるんだ。' },
       { wait: 'next', text: 'あれ？　入口を見て！　誰かが合鍵で入ろうとしてるよ。' }
     );
