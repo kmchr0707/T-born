@@ -1203,10 +1203,3 @@ details.more>*:not(summary){font-size:14px}
   padding:3px 9px; border-radius:5px; background:#ffdc50; color:#171302;
   font:bold 14px/1.4 sans-serif; box-shadow:0 0 0 2px #151107;
 }
-.tutorial-pointer span::after {
-  content:""; position:absolute; top:100%; left:calc(50% + var(--tip) - 8px);
-  border:8px solid transparent; border-top-color:#ffdc50;
-}
-.tutorial-pointer span.below::after {
-  top:auto; bottom:100%; border-color:transparent transparent #ffdc50;
-}

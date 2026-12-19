@@ -297,13 +297,11 @@
     const below = r.top < 50 || hud;
     const label = step.caption || 'ここを押す';
     if (tag.textContent !== label) tag.textContent = label;
-    tag.classList.toggle('below', Boolean(below));
     marker.hidden = false;
     Object.assign(marker.style, {left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px'});
     const center = Math.max(tag.offsetWidth/2+4, Math.min(innerWidth-tag.offsetWidth/2-4, r.left+r.width/2));
-    tag.style.setProperty('--tip', (r.left+r.width/2-center)+'px');
     tag.style.left = (center-r.left)+'px';
-    tag.style.top = (below ? Math.max(r.bottom, hud?.getBoundingClientRect().bottom || 0)-r.top+14 : -tag.offsetHeight-14)+'px';
+    tag.style.top = (below ? Math.max(r.bottom, hud?.getBoundingClientRect().bottom || 0)-r.top+8 : -tag.offsetHeight-8)+'px';
   }
   let pending = false;
   function schedule() {
