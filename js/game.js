@@ -1879,7 +1879,8 @@ function selectStage() {
   modal(`<h3>ミナトハラ防衛作戦</h3><p>町の情報を守り、ミラージュを倒そう。　${count} / 7</p>
     <div class="road">${D.stages.map((st,i)=>{
       if (TUT_SHOP && st.tutorial) return ""; // パン屋のステージはマップに出さない
-      const open = i === 0 || (TUT_SHOP && i === FIRST) || cleared.has(D.stages[i-1].id) || cleared.has(st.id);
+      // 開発者モード（rules.v2.devMode、URL に ?dev=1）のときは、全ステージを最初から選べる。ふつうに開いたときは今までどおり
+      const open = !!window.LL_DEV || i === 0 || (TUT_SHOP && i === FIRST) || cleared.has(D.stages[i-1].id) || cleared.has(st.id);
       const rank = best[st.id]?.rank || "";
       const score = stars[st.id] || 0;
       const status = !open ? "未解放" : cleared.has(st.id) ? ("★".repeat(score) || "CLEAR")+" "+rank : "挑戦する";
@@ -1944,6 +1945,15 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 window.LL_DEBUG = { get S() { return S; }, tick, newStage, helpFor };
+// 開発者モード（rules.v2.devMode）のコマンド。js/dev.js から呼ぶ。ふつうに開いたときは作らない
+if (window.LL_DEV) window.LL_DEBUG.dev = {
+  stages: () => D.stages.map((st, i) => ({ i, place: st.place, hidden: TUT_SHOP && !!st.tutorial })),
+  play: (i, skipTry) => newStage(i, skipTry ? {} : undefined), // skipTry：体験フェーズを飛ばして本番から
+  map: selectStage,
+  budget: () => { if (S && !S.over) { S.budget = R.budgetMax; S.dirty = true; } },
+  ult: () => { if (S && !S.over) { Object.keys(ULT_OF).forEach(a => { if (S.ults.has(ULT_OF[a])) S.skill[a] = ultNeed(a); }); S.dirty = true; } },
+  clear: () => { if (S && !S.over && !S.st.tutorial) { finish(); return true; } return false; }
+};
 showTitle();
 requestAnimationFrame(loop);
 }
