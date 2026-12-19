@@ -253,18 +253,71 @@
     const door = s.script[1]?.do?.match(/「[^」]+」/)?.[0] || '「扉を閉める」';
     s.script.splice(1, 0,
       { wait: 'next', text: '今日は私と一緒に、町のネットショップを見張ろう！　さっき店長さんから相談があってね。' },
-      { wait: 'next', focus: 'hud', text: 'お客さんの名前や住所が狙われてるんだって。ほら、この情報ゲージ。情報が漏れると、ここが減るよ。' },
-      { wait: 'next', focus: 'hud', text: '私も最初は、ずっと扉を閉めておけばいいと思ったんだ。でも、それじゃ注文も入らなくて、業務ゲージが減っちゃう。' },
-      { wait: 'next', text: '本番ではどっちかがゼロになったら負けだよ。コツは、敵が来たときだけ扉を閉めること！' },
-      { wait: 'next', focus: 'actions', text: `「守り」の中に${door}ってあるでしょ？　これが扉を閉めるボタン。こういうボタンを「守りのコマンド」って呼ぶよ。` },
-      { wait: 'next', focus: 'hud', text: '扉を置く前に、予算も見ておこう。ここからお金を使うんだ。足りなくても、少し待てばまた増えるよ。' },
-      { wait: 'next', text: 'おっ、入口に合鍵を持ったやつがいるね。よし、ここは任せたよ！　私も隣で見てるからね。' }
+      { wait: 'next', focus: 'hud', point: '#gInfo', caption: '情報ゲージ', text: 'お客さんの名前や住所が狙われてるんだって。ほら、この情報ゲージ。情報が漏れると、ここが減るよ。' },
+      { wait: 'next', focus: 'hud', point: '#gWork', caption: '業務ゲージ', text: '私も最初は、ずっと扉を閉めておけばいいと思ったんだ。でも、それじゃ注文も入らなくて、業務ゲージが減っちゃう。' },
+      { wait: 'next', point: '#gInfo', caption: '情報と業務', pair: true, text: '本番ではどっちかがゼロになったら負けだよ。コツは、敵が来たときだけ扉を閉めること！' },
+      { wait: 'next', focus: 'actions', point: '#actions [data-a=door]', caption: 'ポートクローズ', text: `「守り」の中に${door}ってあるでしょ？　これが扉を閉めるボタン。こういうボタンを「守りのコマンド」って呼ぶよ。` },
+      { wait: 'next', focus: 'hud', point: '#budget', caption: '予算', text: '扉を置く前に、予算も見ておこう。ここからお金を使うんだ。足りなくても、少し待てばまた増えるよ。' },
+      { wait: 'next', point: '#map [data-id=web]', caption: 'ログイン画面', text: 'おっ、入口に合鍵を持ったやつがいるね。よし、ここは任せたよ！　私も隣で見てるからね。' }
     );
   }
   const observer = new MutationObserver(addGaugeGuide);
   observer.observe(document.getElementById('game'), { attributes: true, attributeFilter: ['hidden'] });
   observer.observe(document.getElementById('stageName'), { childList: true });
   addGaugeGuide();
+})();
+</script>
+<script>
+(() => {
+  const game = document.getElementById('game');
+  const tut = document.getElementById('tut');
+  const marker = document.createElement('div');
+  marker.className = 'tutorial-pointer';
+  marker.setAttribute('aria-hidden', 'true');
+  marker.hidden = true;
+  const tag = marker.appendChild(document.createElement('span'));
+  document.body.appendChild(marker);
+
+  function draw() {
+    if (game.hidden || tut.hidden) return marker.hidden = true;
+    const s = window.LL_DEBUG?.S;
+    const step = s?.script?.[s.tut];
+    if (!step || s.over || !document.getElementById('modal').hidden) return marker.hidden = true;
+    const id = step.point;
+    if (!id && !step.wait.startsWith('place:')) return marker.hidden = true;
+    const target = game.querySelector(id || '.lesson-target');
+    if (!target) return marker.hidden = true;
+    let r = target.getBoundingClientRect();
+    if (step.pair) {
+      const work = document.getElementById('gWork').getBoundingClientRect();
+      r = new DOMRect(r.left, r.top, work.right-r.left, work.bottom-r.top);
+    }
+    if (!r.width || !r.height) return marker.hidden = true;
+    const hud = target.closest('.hud');
+    const below = r.top < 50 || hud;
+    const label = step.caption || 'ここを押す';
+    if (tag.textContent !== label) tag.textContent = label;
+    marker.hidden = false;
+    Object.assign(marker.style, {left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px'});
+    const center = Math.max(tag.offsetWidth/2+4, Math.min(innerWidth-tag.offsetWidth/2-4, r.left+r.width/2));
+    tag.style.left = (center-r.left)+'px';
+    tag.style.top = (below ? Math.max(r.bottom, hud?.getBoundingClientRect().bottom || 0)-r.top+8 : -tag.offsetHeight-8)+'px';
+  }
+  let pending = false;
+  function schedule() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; draw(); });
+  }
+  const observer = new MutationObserver(schedule);
+  for (const el of [game, tut, document.getElementById('modal')])
+    observer.observe(el, { attributes:true, attributeFilter:['hidden'] });
+  observer.observe(document.getElementById('tutText'), { childList:true });
+  new MutationObserver(records => {
+    if (!tut.hidden && records.some(m => m.target.matches('.lesson-target') || m.oldValue?.includes('lesson-target'))) schedule();
+  }).observe(game, { subtree:true, attributes:true, attributeFilter:['class'], attributeOldValue:true });
+  window.addEventListener('resize', schedule);
+  window.addEventListener('scroll', schedule, true);
 })();
 </script>
 </body>
