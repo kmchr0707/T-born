@@ -1543,7 +1543,15 @@ function renderActions() {
     const fe = (R.fees || {})[a.id] && !st.tutorial ? `・維持${R.fees[a.id]}` : "";
     const cost = `予算${a.cost}${fe}` + (a.upkeep ? `・業務-${a.upkeep}` : a.once ? `・業務-${a.once}` : "");
     return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}"><span class="sk">${esc(sk(a)).replace(/・/g, "・<wbr>").replace(/（/g, "<wbr>（")}${(S.skill[a.id] || 0) >= ultNeed(a.id) ? ` <b style="color:var(--gold)">★</b>` : ""}</span>${a.skill ? `<span class="pl">${esc(a.name)}</span>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
-  }).join("");
+  }).join("") + verifyButton();
+}
+// ナリスマ（なりすまし）への守り。電話のカードと同じ「別の方法で確かめる」を、守りの一覧からも押せるようにする
+// 効果・コストは電話のカードの「別の方法で確かめる」とまったく同じ（業務-2・予算なし）。電話が来ていないときは押せない
+function verifyButton() {
+  if (!V2.verifyButton || !S.st.nodes.some(n => n.id === "phone")) return "";
+  const tw = curTut(), call = S.reqs[0];
+  const dis = !call || S.over || (tw && (tw.wait === "next" || tw.wait === "auto" || tw.wait === "pages" || (tw.only && !tw.only.includes("verify"))));
+  return `<button data-verify="1" class="${call ? "call" : ""}" ${dis ? "disabled" : ""} title="なりすましの電話が来たら、いつもの連絡先にかけ直して本物か確かめる"><span class="sk">別の方法で確かめる</span><span class="pl">本人確認</span><small>${call ? "業務-2" : "電話が来たら押す"}</small></button>`;
 }
 // 必殺技のボタンと理解ゲージ
 function renderUlts() {
@@ -1770,6 +1778,7 @@ function drawFoes() {
 $("map").addEventListener("click", ev => { const g = ev.target.closest(".node"); if (g) clickNode(g.dataset.id); });
 $("map").addEventListener("keydown", ev => { const g = ev.target.closest(".node"); if (g && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); clickNode(g.dataset.id); } });
 $("actions").addEventListener("click", ev => { if (dragDone) { dragDone = false; return; } const b = ev.target.closest("button[data-a]"); if (b && !b.disabled) clickAction(b.dataset.a); });
+$("actions").addEventListener("click", ev => { const b = ev.target.closest("button[data-verify]"); if (b && !b.disabled && S.reqs[0]) answer(S.reqs[0].id, true); });
 
 // 守りのボタンを押したまま、マップの場所まで引っぱって置く（マウスはそのまま、タッチは少し長押ししてから）
 let drag = null, dragDone = false;

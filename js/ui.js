@@ -209,6 +209,8 @@
       const price = '（予算' + a.cost + (fee && !state.st.tutorial ? '・維持費' + fee + '/' + data.rules.feeEvery + '秒' : '') + ((data.rules.singleUse || []).includes(a.id) ? '・一度止めると外れる' : '') + '）';
       row(a, a.target.includes('global') ? '全体' : places.map(n => n.name).join(' ／ '), (targets[a.id] || a.desc) + price);
     }
+    const phone = data.rules.v2?.verifyButton && state.st.nodes.find(n => n.id === 'phone');
+    if (phone) row({ skill: '別の方法で確かめる', name: '本人確認', target: ['entrance'] }, phone.name, 'ナリスマのなりすましの電話を見破る。電話が来たら、カードかこのボタンで押す。（予算なし・業務-2）');
     // 既存の一時停止判定を利用。ゲームの状態は書き換えない。
     byId('modal').hidden = false;
     guide.showModal();
