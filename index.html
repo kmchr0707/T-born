@@ -96,6 +96,7 @@
 </div>
 
 <script src="js/data.js"></script>
+<script src="js/terms.js"></script><!-- 呼び名：予兆→LEAK、守り→LOCK（rules.v2.leakLockNames） -->
 <script src="js/storage_scope.js"></script>
 <script src="js/ai_text.js"></script>
 <script>
@@ -237,7 +238,7 @@
     // 最初のセリフはすでに文字送りが始まっているので、自己紹介までを表示する。
     const line = document.getElementById('tutText');
     const original = s.script[0].text;
-    const greeting = original.split('守りのコマンド')[0];
+    const greeting = original.split(/守りのコマンド|LOCKコマンド/)[0];
     if (greeting && greeting !== original) {
       s.script[0].text = greeting;
       const intro = new MutationObserver(trimIntro);
