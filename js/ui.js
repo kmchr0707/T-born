@@ -179,7 +179,7 @@
     mfa: 'カギヌスミの合鍵を無効にする。',
     patch: 'スキマ・ヒトジチが使うひびを30秒間ふさぐ（一度止めると切れる）。',
     watch: '侵入した敵やウチガワを追い出す。凍結した部屋は復旧できない。',
-    split: '侵入後の移動速度を半分にする。見張りと組み合わせよう。',
+    split: data.rules.v2 && data.rules.v2.wallHold ? '侵入した敵を、その部屋から奥へ進ませない。追い出すのは見張り。' : '侵入後の移動速度を半分にする。見張りと組み合わせよう。',
     encrypt: '金庫からの持ち出しとオキワスレの被害を軽減する。',
     backup: 'ヒトジチによる凍結を防ぐ。凍結後に部屋を復旧できる守りはバックアップだけ。',
     patrol: 'アケッパによる共有リンクからの流出を防ぐ。',
@@ -205,8 +205,8 @@
     for (const a of data.actions) {
       if (!state.avail.has(a.id)) continue;
       const places = state.st.nodes.filter(n => a.target.includes(n.kind));
-      const fee = (data.rules.fees || {})[a.id];
-      const price = '（予算' + a.cost + (fee && !state.st.tutorial ? '・維持費' + fee + '/' + data.rules.feeEvery + '秒' : '') + ((data.rules.singleUse || []).includes(a.id) ? '・一度止めると外れる' : '') + '）';
+      const fee = (data.rules.fees || {})[a.id], held = a.id === 'split' && data.rules.v2 && data.rules.v2.wallHold;
+      const price = '（予算' + a.cost + (held ? '・維持費なし・閉じこめた敵1体ごとに業務-' + (data.rules.heldUpkeep ?? 1) : fee && !state.st.tutorial ? '・維持費' + fee + '/' + data.rules.feeEvery + '秒' : '') + ((data.rules.singleUse || []).includes(a.id) ? '・一度止めると外れる' : '') + '）';
       row(a, a.target.includes('global') ? '全体' : places.map(n => n.name).join(' ／ '), (targets[a.id] || a.desc) + price);
     }
     // 既存の一時停止判定を利用。ゲームの状態は書き換えない。
@@ -791,7 +791,7 @@
         else { label = '着信を待つ'; places = ['phone']; }
       } else {
         const drill = data.drills[prev?.setup];
-        const at = prev?.setup === 'split' ? 'shared' : prev && lessonAt(prev) || drill?.at || (drill?.boss && 'ai');
+        const at = prev?.setup === 'split' ? (data.rules.v2?.wallHold ? 'desk' : 'shared') : prev && lessonAt(prev) || drill?.at || (drill?.boss && 'ai');
         if (at && name(at)) places = [at];
         label = (places.length ? name(at) + 'で' : '') + '防御の結果を見よう';
       }

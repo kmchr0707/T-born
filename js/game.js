@@ -31,12 +31,18 @@ if (TUT_ONCE) D.stages.forEach(s => { if (s.tutorial) { s.time = 9999; s.spawns 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ACT = Object.fromEntries(D.actions.map(a => [a.id, a]));
+// rules.v2.wallHold：セグメント・ウォールは敵を閉じこめる（false：前の、速さが半分になるだけ）
+if (ACT.split) {
+  if (!V2.wallHold) ACT.split.desc = ACT.split.descSlow || ACT.split.desc;
+  else if (D.drills && D.drills.split && D.drills.split.hold) Object.assign(D.drills.split, D.drills.split.hold);
+}
 const ULT_OF = Object.fromEntries(D.actions.filter(a => a.ult).map(a => [a.id, a.ult]));
 ULT_OF.verify = "deepfake"; // 「確かめる」は依頼に答えるときの特別な守り
 const MONO = "JetBrains Mono,monospace";
 const isGlobal = a => a.target[0] === "global"; // 場所を選ばず全体にかかる守り
 // 守りの維持費の注記（チュートリアルと練習ではかからない）
-const feeNote = id => ((R.fees || {})[id] && !S.st.tutorial ? `（維持費 ${R.fees[id]} / ${R.feeEvery}秒）` : "");
+const feeNote = id => V2.wallHold && id === "split" ? (S.st.tutorial ? "" : "（維持費なし。閉じこめた敵がいると業務ゲージが減る）")
+  : ((R.fees || {})[id] && !S.st.tutorial ? `（維持費 ${R.fees[id]} / ${R.feeEvery}秒）` : "");
 // 時間で効く守り（patch・train）が、その場所で time の時点まで効いているか
 const timerOn = (kind, nid, time = S.t) => (S.timers[kind][nid] || 0) > time;
 
@@ -229,7 +235,8 @@ function aiAdvice(reason, enemy) {
 }
 function fillWave() {
   const st = S.st;
-  const occupied = S.spawns.length - S.done.size + S.reqs.length + S.enemies.length +
+  // 壁で閉じこめている敵は数えない（閉じこめたままにして、次の敵が来なくなるのを防ぐ）
+  const occupied = S.spawns.length - S.done.size + S.reqs.length + S.enemies.filter(en => !walledIn(en)).length +
     Number(S.aiLive && !S.globals.has("airule"));
   const limit = st.cap - occupied;
   for (let i=0; i<limit; i++) {
@@ -860,7 +867,7 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   if (S.fxNode) hit(S.fxNode, "guard");
   const e = D.enemies[enemyKey];
   const GEN = { watch: `見張りが、潜んでいた${e.name}を見つけて追い出した。`, soc: "監視センターが、ネットワーク中の敵を見つけて追い出した。",
-    encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", sweep: "一斉パトロールが、設定ミスをまとめて見つけて直した。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
+    encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", split: `壁にはばまれて、${e.name}は奥へ進めない。まだ部屋の中にいる。`, sweep: "一斉パトロールが、設定ミスをまとめて見つけて直した。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
   const text = (e.block && e.block[how]) || GEN[how] || "守りが敵を止めた。";
   const term = (ACT[how] && ACT[how].term) || (D.ultimates[how] && D.ultimates[how].name) || (how === "verify" ? "本人確認" : "");
   const head = how === "airule" ? `${e.name}の「社外のAIへの流出」を止めた。` : `${e.name}を止めた。`;
@@ -892,7 +899,7 @@ function consume(how) {
     tip("spent");
     return;
   }
-  if (!(R.singleUse || []).includes(how) || on(how)) return;
+  if (!(R.singleUse || []).includes(how) || on(how) || S.noConsume) return;
   if (isGlobal(ACT[how])) { if (!S.globals.delete(how)) return; }
   else {
     const nid = S.fxNode && has(S.fxNode, how) ? S.fxNode : Object.keys(S.placed).find(id => has(id, how));
@@ -939,7 +946,7 @@ function spawnAt(sp) {
   meet(key);
   learn(key,"seen");
   const mk = hidden => { S.enemies.push({ uid: ++uid, key, i: 0, p: 0, hidden }); S.mapDirty = true; return uid; };
-  const enter = (hidden, text) => { const u = mk(hidden); addLog("enter", `${e.name}：${text || e.win}`, e.term, u, { key }); teach("enter", "split", "入り込んだ敵を遅らせる守り"); };
+  const enter = (hidden, text) => { const u = mk(hidden); addLog("enter", `${e.name}：${text || e.win}`, e.term, u, { key }); teach("enter", "split", V2.wallHold ? "入り込んだ敵を閉じこめる守り" : "入り込んだ敵を遅らせる守り"); };
   switch (e.kind) {
     case "bait":
       if (on("firewall")) return blocked(key, "firewall");
@@ -991,7 +998,10 @@ const incomeRate = () => 0.4 + 0.6 * Math.max(0, Math.min(100, S.work)) / 100;
 // 今置いている守りの維持費（feeEvery 秒ごと）。置いた順に並べる
 function feeList() {
   const F = R.fees || {}, list = [];
-  Object.entries(S.placed).forEach(([nid, l]) => l.forEach(a => { if (F[a] && !(a === "door" && on("firewall"))) list.push({ a, nid, fee: F[a], at: (S.placedAt || {})[nid + ":" + a] || 0 }); }));
+  Object.entries(S.placed).forEach(([nid, l]) => l.forEach(a => {
+    if (a === "split" && V2.wallHold) return; // 壁は予算の維持費なし（払えずに外れて、閉じこめた敵が逃げることがない）
+    if (F[a] && !(a === "door" && on("firewall"))) list.push({ a, nid, fee: F[a], at: (S.placedAt || {})[nid + ":" + a] || 0 });
+  }));
   S.globals.forEach(a => { if (F[a]) list.push({ a, fee: F[a], at: (S.placedAt || {})["*:" + a] || 0 }); });
   return list.sort((x, y) => x.at - y.at);
 }
@@ -1041,14 +1051,23 @@ function tick(dt) {
   const end = st.path.length - 1;
   S.enemies.forEach(en => {
     if (en.ransom || en.i >= end) return;
-    const slow = has(st.path[en.i], "split"), p0 = en.p;
+    const wall = has(st.path[en.i], "split"), slow = wall && !V2.wallHold, p0 = en.p;
     en.p += dt / edgeSec() * (slow ? 0.5 : 1);
     if (on("zerotrust") && p0 < 0.5) en.p = Math.min(en.p, 0.45); // ゼロトラスト：部屋を移るたびに確認が入り、今の部屋から先へ進めない
+    // rules.v2.wallHold：壁（部屋を分ける）のある部屋から奥へは進めない。追い出すのは見張り。壁が外れるとまた進む
+    if (wall && V2.wallHold && p0 < 0.5) { en.p = Math.min(en.p, 0.45); if (en.p >= 0.45 && !en.held) wallHeld(en); }
     if (en.p >= 1) { en.i++; en.p = 0; if (slow && S.avail.has("watch")) sayOnce("wall"); } // 壁の部屋を通り抜けた：壁は遅らせるだけだと伝える
   });
+  // rules.v2.wallHold：壁で分けた部屋は見張りやすいので、そこに置いた見張りは部屋の中の敵をまとめて追い出す（見張りは1つだけ外れる）
+  const sweep = new Set(V2.wallHold ? st.path.filter(id => has(id, "watch") && has(id, "split")) : []), swept = new Set();
   S.enemies = S.enemies.filter(en => {
     const n = where(en);
-    if (!en.ransom && has(n, "watch")) { atNode(n, () => blocked(en.key, "watch", undefined, false, en.uid)); S.mapDirty = true; return false; }
+    if (!en.ransom && (has(n, "watch") || (sweep.has(n) && swept.has(n)))) {
+      const again = swept.has(n); swept.add(n);
+      S.noConsume = again; // 同じ見張りで2体目からは、見張りをもう一度外さない
+      try { atNode(n, () => blocked(en.key, "watch", undefined, false, en.uid)); } finally { S.noConsume = false; }
+      S.mapDirty = true; return false;
+    }
     return true;
   });
   S.enemies = S.enemies.filter(en => {
@@ -1071,6 +1090,7 @@ function tick(dt) {
   let up = 0;
   Object.values(S.placed).forEach(l => l.forEach(a => { if (!(a === "door" && on("firewall"))) up += ACT[a].upkeep || 0; }));
   S.globals.forEach(a => (up += ACT[a].upkeep || 0));
+  if (V2.wallHold) up += S.enemies.filter(walledIn).length * (R.heldUpkeep ?? 1); // 閉じこめている敵の分だけ、業務の負担が増える
   S.work = Math.min(R.work, S.work + (R.workRegen - up) / 10 * dt);
   if (S.work < R.work - 3) sayOnce("work", D.tips.lowWork.text);
   S.bAcc += dt * incomeRate();
@@ -1093,6 +1113,14 @@ function tick(dt) {
   if (!st.tutorial) {
     if ($("modal").hidden && !brief && !S.queue.length) waveProgress();
   } else if ((TUT_ONCE || S.t >= st.time) && !S.reqs.length && !curTut() && !st.drill) return finish();
+}
+
+const walledIn = en => V2.wallHold && en.held && en.p <= 0.45 && has(S.st.path[en.i], "split");
+// 壁に着いた敵：一度だけ「止めた」に数える（理解ゲージ → 必殺技ゼロトラスト）。敵は部屋に残るので、見張りで追い出す
+function wallHeld(en) {
+  en.held = true;
+  atNode(S.st.path[en.i], () => blocked(en.key, "split", undefined, false, en.uid));
+  if (!S.st.tutorial && S.avail.has("watch")) sayOnce("wallHold");
 }
 
 function answer(id, verify, timeout) {
@@ -1540,7 +1568,7 @@ function renderActions() {
     const act = isGlobal(a) ? S.globals.has(a.id) : anyPlaced(a.id);
     const cl = Math.ceil(coolLeft(a.id)), act0 = isGlobal(a) && S.globals.has(a.id);
     const dis = (cl > 0 && !act0) || S.over || (tw && (tw.wait === "next" || tw.wait === "auto" || tw.wait === "pages" || (only && !only.includes(a.id)))) || (S.budget < a.cost && !act);
-    const fe = (R.fees || {})[a.id] && !st.tutorial ? `・維持${R.fees[a.id]}` : "";
+    const fe = (R.fees || {})[a.id] && !st.tutorial && !(V2.wallHold && a.id === "split") ? `・維持${R.fees[a.id]}` : "";
     const cost = `予算${a.cost}${fe}` + (a.upkeep ? `・業務-${a.upkeep}` : a.once ? `・業務-${a.once}` : "");
     return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}"><span class="sk">${esc(sk(a)).replace(/・/g, "・<wbr>").replace(/（/g, "<wbr>（")}${(S.skill[a.id] || 0) >= ultNeed(a.id) ? ` <b style="color:var(--gold)">★</b>` : ""}</span>${a.skill ? `<span class="pl">${esc(a.name)}</span>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
   }).join("");
@@ -1597,6 +1625,13 @@ function drawMap() {
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-opacity=".18" stroke-width="10"/>
       <line class="flow" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="2" stroke-dasharray="${ex ? "4 8" : "14 10"}"/>`;
   }).join("");
+  // rules.v2.wallHold：壁のある部屋の出口（次の部屋への道の途中）に、通せんぼの壁を描く
+  if (V2.wallHold) for (let i = 0; i < pathNodes.length - 1; i++) {
+    if (!has(st.path[i], "split")) continue;
+    const [x1, y1] = P(pathNodes[i]), [x2, y2] = P(pathNodes[i + 1]), len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const mx = x1 + (x2 - x1) * 0.5, my = y1 + (y2 - y1) * 0.5, nx = -(y2 - y1) / len * 26, ny = (x2 - x1) / len * 26;
+    svg += `<line x1="${mx - nx}" y1="${my - ny}" x2="${mx + nx}" y2="${my + ny}" stroke="#2ef2c0" stroke-width="7" stroke-linecap="round" pointer-events="none"/>`;
+  }
   svg += st.nodes.map(n => {
     const [x, y] = P(n), k = D.nodeKinds[n.kind], w = 156, h = 70, L = x - w / 2, T = y - h / 2;
     const ok = sel && sel.target.includes(n.kind), frozen = S.frozen.has(n.id), c = ok ? "#ffd23f" : k.color;
@@ -1760,8 +1795,9 @@ function drawFoes() {
     const [x1, y1] = P(a), [x2, y2] = P(b), e = D.enemies[en.key];
     const k = where(en), i = (per[k] = (per[k] || 0) + 1) - 1;
     const ex = x1 + (x2 - x1) * en.p - 30 + i * 30, ey = y1 + (y2 - y1) * en.p - 60;
-    // 壁（部屋を分ける）で遅くなっている敵には SLOW を出す
-    const slow = !en.ransom && en.i < st.path.length - 1 && has(st.path[en.i], "split") ? `<text x="${ex}" y="${ey - (en.hidden ? 22 : 52)}" text-anchor="middle" font-family="${MONO}" font-size="11" font-weight="700" fill="#2ef2c0" stroke="#05080b" stroke-width="3" paint-order="stroke">SLOW</text>` : "";
+    // 壁（部屋を分ける）で遅くなっている敵には SLOW を出す（rules.v2.wallHold：壁で止まっている敵には STOP）
+    const walled = !en.ransom && en.i < st.path.length - 1 && has(st.path[en.i], "split") && (!V2.wallHold || en.p < 0.5);
+    const slow = walled ? `<text x="${ex}" y="${ey - (en.hidden ? 22 : 52)}" text-anchor="middle" font-family="${MONO}" font-size="11" font-weight="700" fill="#2ef2c0" stroke="#05080b" stroke-width="3" paint-order="stroke">${V2.wallHold ? "STOP" : "SLOW"}</text>` : "";
     if (en.hidden) return `<g><polygon points="${ex},${ey - 17} ${ex + 17},${ey} ${ex},${ey + 17} ${ex - 17},${ey}" fill="none" stroke="#ff3b5c" stroke-opacity=".6" stroke-dasharray="3 3"/><text x="${ex}" y="${ey + 6}" text-anchor="middle" font-family="${MONO}" font-size="16" font-weight="700" fill="#ff3b5c" fill-opacity=".7">?</text>${slow}</g>`;
     return `<g>${foeArt(en.key, 60, ex - 30, ey - 34)}<text x="${ex}" y="${ey - 38}" text-anchor="middle" font-family="${MONO}" font-size="12" font-weight="700" fill="${e.color}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text>${slow}</g>`;
   }).join("");
@@ -1933,7 +1969,7 @@ function loop(now) {
   }
   requestAnimationFrame(loop);
 }
-window.LL_DEBUG = { get S() { return S; }, tick, newStage, helpFor };
+window.LL_DEBUG = { get S() { return S; }, tick, newStage, helpFor, clickNode, clickAction, answer, useUlt }; // clickNode などはバランス確認用（tools/balance_sim.js）
 showTitle();
 requestAnimationFrame(loop);
 }
