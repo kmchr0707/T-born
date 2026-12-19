@@ -1044,7 +1044,7 @@ function tick(dt) {
     const slow = has(st.path[en.i], "split"), p0 = en.p;
     en.p += dt / edgeSec() * (slow ? 0.5 : 1);
     if (on("zerotrust") && p0 < 0.5) en.p = Math.min(en.p, 0.45); // ゼロトラスト：部屋を移るたびに確認が入り、今の部屋から先へ進めない
-    if (en.p >= 1) { en.i++; en.p = 0; }
+    if (en.p >= 1) { en.i++; en.p = 0; if (slow && S.avail.has("watch")) sayOnce("wall"); } // 壁の部屋を通り抜けた：壁は遅らせるだけだと伝える
   });
   S.enemies = S.enemies.filter(en => {
     const n = where(en);
@@ -1290,7 +1290,7 @@ function clickNode(id) {
     if (a.id === "patch") { S.cracks.delete(id); S.timers.patch[id] = S.t + a.duration; S.mapNote = `${n.name}のひびをふさいだ。`; }
     if (a.id === "train") { S.timers.train[id] = S.t + a.duration; S.mapNote = `${n.name}で練習をした。${a.duration}秒の間だまされにくい。`; }
   } else {
-    if (has(id, a.id)) return mapSay("もう置いてある。");
+    if (has(id, a.id)) { S.sel = null; S.mapDirty = true; return mapSay("もう置いてある。"); }
     S.budget -= a.cost; S.placed[id].push(a.id); mark(id, a.id); startCool(a.id); S.mapNote = `${n.name}に${nm(a)}を置いた。` + feeNote(a.id);
   }
   if (tw && tw.wait === "place:" + a.id) S.tut++;
@@ -1760,8 +1760,10 @@ function drawFoes() {
     const [x1, y1] = P(a), [x2, y2] = P(b), e = D.enemies[en.key];
     const k = where(en), i = (per[k] = (per[k] || 0) + 1) - 1;
     const ex = x1 + (x2 - x1) * en.p - 30 + i * 30, ey = y1 + (y2 - y1) * en.p - 60;
-    if (en.hidden) return `<g><polygon points="${ex},${ey - 17} ${ex + 17},${ey} ${ex},${ey + 17} ${ex - 17},${ey}" fill="none" stroke="#ff3b5c" stroke-opacity=".6" stroke-dasharray="3 3"/><text x="${ex}" y="${ey + 6}" text-anchor="middle" font-family="${MONO}" font-size="16" font-weight="700" fill="#ff3b5c" fill-opacity=".7">?</text></g>`;
-    return `<g>${foeArt(en.key, 60, ex - 30, ey - 34)}<text x="${ex}" y="${ey - 38}" text-anchor="middle" font-family="${MONO}" font-size="12" font-weight="700" fill="${e.color}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text></g>`;
+    // 壁（部屋を分ける）で遅くなっている敵には SLOW を出す
+    const slow = !en.ransom && en.i < st.path.length - 1 && has(st.path[en.i], "split") ? `<text x="${ex}" y="${ey - (en.hidden ? 22 : 52)}" text-anchor="middle" font-family="${MONO}" font-size="11" font-weight="700" fill="#2ef2c0" stroke="#05080b" stroke-width="3" paint-order="stroke">SLOW</text>` : "";
+    if (en.hidden) return `<g><polygon points="${ex},${ey - 17} ${ex + 17},${ey} ${ex},${ey + 17} ${ex - 17},${ey}" fill="none" stroke="#ff3b5c" stroke-opacity=".6" stroke-dasharray="3 3"/><text x="${ex}" y="${ey + 6}" text-anchor="middle" font-family="${MONO}" font-size="16" font-weight="700" fill="#ff3b5c" fill-opacity=".7">?</text>${slow}</g>`;
+    return `<g>${foeArt(en.key, 60, ex - 30, ey - 34)}<text x="${ex}" y="${ey - 38}" text-anchor="middle" font-family="${MONO}" font-size="12" font-weight="700" fill="${e.color}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text>${slow}</g>`;
   }).join("");
 }
 
