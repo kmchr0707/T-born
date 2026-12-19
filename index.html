@@ -223,5 +223,27 @@
   };
   matchMedia('(max-width:900px)').addEventListener('change', () => zoom(false));
 })();
-</script></body>
+</script><script>
+(() => {
+  const first = window.LL_DATA.stages.findIndex(stage => !stage.tutorial);
+  const guided = new WeakSet();
+  function addGaugeGuide() {
+    const s = window.LL_DEBUG?.S;
+    if (!s?.st?.drill || s.idx !== first || s.tut !== 0 ||
+        !Array.isArray(s.script) || guided.has(s.script)) return;
+    guided.add(s.script);
+    // あいさつの直後に、既存のゲージ強調と「次へ」を使って説明する。
+    s.script.splice(1, 0, ...[
+      '情報ゲージは、守れている情報の量だよ。情報が漏れると減って、本番ではゼロになると負けだよ。',
+      '業務ゲージは、お店の仕事がどれだけ回っているかを表すよ。本番ではこれもゼロで負け。減り続けたら、いらない守りを外そう！',
+      '予算は、守りを置くためのお金だよ。時間がたつと増えるから、足りないときは少し待とう。'
+    ].map(text => ({ text, wait: 'next', focus: 'hud' })));
+  }
+  const observer = new MutationObserver(addGaugeGuide);
+  observer.observe(document.getElementById('game'), { attributes: true, attributeFilter: ['hidden'] });
+  observer.observe(document.getElementById('stageName'), { childList: true });
+  addGaugeGuide();
+})();
+</script>
+</body>
 </html>
