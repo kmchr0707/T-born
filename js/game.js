@@ -37,7 +37,8 @@ if (ACT.split) {
   else if (D.drills && D.drills.split && D.drills.split.hold) Object.assign(D.drills.split, D.drills.split.hold);
 }
 const ULT_OF = Object.fromEntries(D.actions.filter(a => a.ult).map(a => [a.id, a.ult]));
-ULT_OF.verify = "deepfake"; // 「確かめる」は依頼に答えるときの特別な守り
+ULT_OF.verify = "deepfake"; // 「コールバック・チェック」は依頼に答えるときの特別な守り
+const VF = D.verify; // コールバック・チェック（かけ直して確かめる）の名前
 const MONO = "JetBrains Mono,monospace";
 const isGlobal = a => a.target[0] === "global"; // 場所を選ばず全体にかかる守り
 // 守りの維持費の注記（チュートリアルと練習ではかからない）
@@ -358,13 +359,13 @@ const drillKeys = idx => {
 // 技名（大きく出す）と、何をするかの言葉（小さく出す）
 const sk = a => a.skill || a.name;
 const nm = a => a.skill ? `「${a.skill}」（${a.name}）` : `「${a.name}」`;
-const drillName = k => k === "verify" ? "別の方法で確かめる" : sk(ACT[k]);
+const drillName = k => k === "verify" ? VF.skill : sk(ACT[k]);
 function drillPage(k, i, n) {
   const d = D.drills[k], foe = d.enemy || d.boss, e = D.enemies[foe], a = ACT[k];
-  const how = k === "verify" ? "電話のカードで「別の方法で確かめる」を押す" : isGlobal(a) ? `${nm(a)}のボタンを押す（場所は選ばない）` : `${nm(a)}を選んで、マップの「${node(d.place).name}」をタップして置く`;
+  const how = k === "verify" ? `電話のカードで「${VF.skill}」を押す` : isGlobal(a) ? `${nm(a)}のボタンを押す（場所は選ばない）` : `${nm(a)}を選んで、マップの「${node(d.place).name}」をタップして置く`;
   return `<h4>練習 ${i} / ${n}</h4>${foeIntro(foe, 110)}
     <p><b>このパターン：</b>${esc(d.sign)}</p>
-    <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span>${k === "verify" ? "" : `<small>（${esc(a.name)}）</small>`}<br>${esc(k === "verify" ? "いつもの連絡先にかけ直して、本物かどうか確かめる。" : a.desc)}</p>
+    <p><b>使う守り：</b><span class="term">${esc(drillName(k))}</span><small>（${esc(k === "verify" ? VF.name : a.name)}）</small><br>${esc(k === "verify" ? VF.desc : a.desc)}</p>
     <p><small>${esc(how)}</small></p>`;
 }
 // 本番の流れ（以前はWAVEの合間に止めて説明していた内容）。練習の最後に見せる
@@ -387,7 +388,7 @@ const pairsList = (keys, ults, ultLabel) => `<ul class="pairs">${keys.map(k => `
 const pinchLabel = U => `ピンチのとき（${firstLine(U.desc)}）`;
 function buildTry(idx, keys) {
   const st = D.stages[idx], ults = drillUlts(idx), steps = [];
-  const names = keys.map(k => k === "verify" ? "「別の方法で確かめる」" : `「${drillName(k)}」`).concat(ults.map(u => `必殺技「${sk(D.ultimates[u])}」`));
+  const names = keys.map(k => k === "verify" ? `「${VF.skill}」` : `「${drillName(k)}」`).concat(ults.map(u => `必殺技「${sk(D.ultimates[u])}」`));
   const tut = isTutShop(idx);
   // rules.v2.oneThing：最初の説明画面は出さず、先輩AOIのひとことで始めて、すぐさわる
   if (V2.oneThing) steps.push({ wait: "auto", sec: 3, text: tut ? "ようこそ！先輩のアオイだよ。守りのコマンドを1つずつ、さわって覚えよう！" : "新しい守りが使えるようになったよ。本番の前に、さわってみよう！" });
@@ -397,8 +398,8 @@ function buildTry(idx, keys) {
   keys.forEach(k => {
     const d = D.drills[k], e = D.enemies[d.enemy || d.boss], name = drillName(k);
     if (k === "verify") {
-      steps.push(V2.aoiDo ? { setup: k, wait: "block", text: `「${e.name}」の電話が来る！`, do: "カードの「別の方法で確かめる」を押す" }
-        : { setup: k, wait: "block", text: `「${e.name}」の電話が来る！カードの「別の方法で確かめる」を押そう。` });
+      steps.push(V2.aoiDo ? { setup: k, wait: "block", text: `「${e.name}」の電話が来る！`, do: `カードの「${VF.skill}」を押す` }
+        : { setup: k, wait: "block", text: `「${e.name}」の電話が来る！カードの「${VF.skill}」を押そう。` });
     } else {
       const where = d.place ? `「${st.nodes.find(x => x.id === d.place).name}」へ！` : "ボタンを押すだけ！";
       const pl = d.place && st.nodes.find(x => x.id === d.place).name;
@@ -442,12 +443,12 @@ function buildDrill(idx, keys) {
   const st = D.stages[idx], ults = drillUlts(idx), n = keys.length + ults.length, steps = [];
   steps.push({ wait: "pages", pages: [`<h4>本番の前に：守りの練習</h4><h3>${esc(st.name)}</h3>
     <p>このステージから、新しい守りが使えるようになる。本番の前に、ゲームの中で一回ずつ試してみよう。</p>
-    <ul>${keys.map(k => `<li>${esc(k === "verify" ? "「別の方法で確かめる」" : nm(ACT[k]))}</li>`).join("")}${ults.map(u => `<li>必殺技${esc(nm(D.ultimates[u]))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
+    <ul>${keys.map(k => `<li>${esc(k === "verify" ? `「${VF.skill}」` : nm(ACT[k]))}</li>`).join("")}${ults.map(u => `<li>必殺技${esc(nm(D.ultimates[u]))}</li>`).join("")}</ul><p><small>練習では情報が漏れても負けにならず、維持費やクールタイムもかからない。</small></p>`],
     lastRow: `<button class="ok" id="dGo">練習を始める</button><button id="dSkip" ${drilled.has(st.id) ? "" : "hidden"}>練習を飛ばして本番へ</button>` });
   keys.forEach((k, i) => {
     const d = D.drills[k], a = ACT[k], name = drillName(k);
     steps.push({ wait: "pages", pages: [drillPage(k, i + 1, n)] });
-    if (k === "verify") steps.push({ setup: k, wait: "block", text: "時間を動かすよ。電話がかかってきたら、右に出るカードで「別の方法で確かめる」を押してみて。" });
+    if (k === "verify") steps.push({ setup: k, wait: "block", text: `時間を動かすよ。電話がかかってきたら、右に出るカードで「${VF.skill}」を押してみて。` });
     else {
       const where = d.place ? `マップの「${st.nodes.find(x => x.id === d.place).name}」をタップしてみて。` : "押してみて。";
       steps.push({ setup: k, wait: "place:" + k, only: [k], at: d.place, text: `右の予兆を見て。${d.sign.replace(/は$/, "")}、${k === "verify" ? `「${name}」` : nm(a)}の出番だ。「${name}」を${d.place ? "選んで、" + where : where}` });
@@ -457,7 +458,7 @@ function buildDrill(idx, keys) {
   });
   // 新しい必殺技：理解ゲージを満タンにしておき、ボタンを一度押してみる
   ults.forEach((u, i) => {
-    const U = D.ultimates[u], src = ultSrc(u), from = src === "verify" ? "「別の方法で確かめる」" : nm(ACT[src]);
+    const U = D.ultimates[u], src = ultSrc(u), from = src === "verify" ? `「${VF.skill}」` : nm(ACT[src]);
     steps.push({ wait: "pages", pages: [`<h4>練習 ${keys.length + i + 1} / ${n}　新しい必殺技</h4><h3>${esc(sk(U))}</h3>
       <p><small>${esc(U.name)}（現実では：${esc(U.real || "")}）</small></p>
       <p><b>効果：</b>${esc(U.desc)}</p>
@@ -710,7 +711,7 @@ function stageBriefing(idx) {
   if (st.briefing) pages[0] += `<p class="term">${esc(st.briefing)}</p>`;
   if (V2.modeLabel) pages[0] = `<p class="realhead">ここから本番　<small>練習はおしまい。止まらずに敵が来て、負けるとやり直し。</small></p>` + pages[0];
   const nu = (st.ults || []).filter(u => D.ultimates[u]);
-  if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>`;
+  if (nu.length) pages[0] += `<p style="margin-top:14px"><b style="color:var(--gold)">新しく覚醒できる必殺技</b></p><ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? VF.name : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>`;
   brief = { pages, i: 0, goLabel:"防衛を始める" };
   showBrief();
 }
@@ -750,7 +751,7 @@ function stageBriefing1(idx) {
     ${st.briefing ? `<p class="term">${esc(st.briefing)}</p>` : ""}
     <p>★ クリア　★ 情報70以上　★ 流出ゼロ</p>
     <p>危険度 <b class="term">${"★".repeat(lvN)}${"☆".repeat(Math.max(0, lvMax - lvN))}</b>　<small>${esc(levelOf(st).note || "")}</small></p>
-    ${nu.length ? `<ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? "別の方法で確かめる" : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>` : ""}`;
+    ${nu.length ? `<ul class="pairs">${nu.map(u => { const s = ultSrc(u); return `<li><span>「${esc(s === "verify" ? VF.name : ACT[s].name)}」で敵を${R.skillToAwaken}回止める</span><b>${esc(sk(D.ultimates[u]))}</b></li>`; }).join("")}</ul>` : ""}`;
   const pages = [`${V2.modeLabel ? '<p class="realhead">ここから本番</p>' : ""}<h3>${esc(st.name)}</h3>
     <p class="term">${esc(st.goal)}　制限時間 ${clock(st.time)}</p>${more(detail, "くわしく（ルール・敵・★の条件）")}`];
   // ボスは最初から効いてくるので、始める前に1枚だけ紹介する（顔と手口のひとことだけ）
@@ -784,7 +785,7 @@ function introCheck() {
       pages.push(`<h4>新しい敵が近づいている！</h4>${foeIntro(key, 130)}
         <p><b>手口：</b>${esc(e.method)}<br>${esc(e.trait || "")}</p>
         <p class="term">やって来る場所：${esc(node(x.s.at).name)}（予兆 ${x.tag}）</p>`);
-      if (e.kind === "spoof") pages.push(`<h4>この敵への守り方</h4><h3>別の方法で確かめる</h3><p>依頼が来たら「すぐ対応する」ではなく「別の方法で確かめる」を選ぼう。いつもの連絡先にかけ直せば、偽物だと見抜ける。</p>`);
+      if (e.kind === "spoof") pages.push(`<h4>この敵への守り方</h4><h3>${esc(VF.skill)}</h3><p>依頼が来たら「すぐ対応する」ではなく「${esc(VF.skill)}」を選ぼう。いつもの連絡先にかけ直せば、偽物だと見抜ける。</p>`);
     }
     newCounters(S.st, key).filter(id => !S.explained.has(id)).forEach(id => {
       pages.push(actPage(ACT[id], `${D.enemies[key].name}に効く、新しい守り`)); S.explained.add(id);
@@ -867,9 +868,9 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   if (S.fxNode) hit(S.fxNode, "guard");
   const e = D.enemies[enemyKey];
   const GEN = { watch: `見張りが、潜んでいた${e.name}を見つけて追い出した。`, soc: "監視センターが、ネットワーク中の敵を見つけて追い出した。",
-    encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", split: `壁にはばまれて、${e.name}は奥へ進めない。まだ部屋の中にいる。`, sweep: "一斉パトロールが、設定ミスをまとめて見つけて直した。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
+    encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", split: `壁にはばまれて、${e.name}は奥へ進めない。まだ部屋の中にいる。`, sweep: "一斉パトロールが、設定ミスをまとめて見つけて直した。", zeroday: "緊急の更新でひびが全部ふさがれていて、入り込めなかった。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
   const text = (e.block && e.block[how]) || GEN[how] || "守りが敵を止めた。";
-  const term = (ACT[how] && ACT[how].term) || (D.ultimates[how] && D.ultimates[how].name) || (how === "verify" ? "本人確認" : "");
+  const term = (ACT[how] && ACT[how].term) || (D.ultimates[how] && D.ultimates[how].name) || (how === "verify" ? VF.term : "");
   const head = how === "airule" ? `${e.name}の「社外のAIへの流出」を止めた。` : `${e.name}を止めた。`;
   if (!quiet) addLog("block", head + text, term, en, { key: enemyKey, how });
   if (!quiet && !S.st.tutorial) {
@@ -881,7 +882,7 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   if (ULT_OF[a] && S.ults.has(ULT_OF[a]) && !ultLockLeft(a) && (S.skill[a] || 0) < ultNeed(a)) {
     S.skill[a] = (S.skill[a] || 0) + 1;
     if (S.skill[a] === ultNeed(a)) { tip("awaken"); ultBanner(ULT_OF[a]); }
-    if (S.skill[a] === ultNeed(a)) addLog("info", `理解ゲージがたまった！「${ACT[a] ? sk(ACT[a]) : "確かめる"}」が必殺技「${sk(D.ultimates[ULT_OF[a]])}」に覚醒した。`);
+    if (S.skill[a] === ultNeed(a)) addLog("info", `理解ゲージがたまった！「${ACT[a] ? sk(ACT[a]) : VF.skill}」が必殺技「${sk(D.ultimates[ULT_OF[a]])}」に覚醒した。`);
   }
   consume(how);
   const tw = curTut();
@@ -936,7 +937,7 @@ function entryCheck(sp, kind) {
   if (kind === "key" && on("mfa")) return ["mfa"];
   if (has(at, "door")) return ["door", "door"];
   if (kind === "key" && has(at, "mfa")) return ["mfa", "mfa"];
-  if ((kind === "crack" || kind === "ransom") && !S.cracks.has(at)) return ["patch", "patch"];
+  if ((kind === "crack" || kind === "ransom") && !S.cracks.has(at)) return on("zeroday") ? ["zeroday", "zeroday"] : ["patch", "patch"]; // 必殺技でふさいだときは必殺技の手柄にする
   return null;
 }
 
@@ -1184,7 +1185,7 @@ function aiShort(text) {
 function howName(how) {
   if (ACT[how]) return nm(ACT[how]);
   if (D.ultimates[how]) return `必殺技${nm(D.ultimates[how])}`;
-  return { verify: "「別の方法で確かめる」", deepfake: "必殺技「ディープフェイク・スキャナー」（ディープフェイク検知）" }[how] || "守り";
+  return { verify: `「${VF.skill}」（${VF.name}）`, deepfake: "必殺技「ディープフェイク・スキャナー」（ディープフェイク検知）" }[how] || "守り";
 }
 // その敵に効く守り（今のステージで使えるもの）
 function fixFor(key) {
@@ -1193,7 +1194,7 @@ function fixFor(key) {
     const a = ACT[k], where = isGlobal(a) ? "" : "（" + a.target.map(t => KIND_JA[t] || t).join("・") + "）";
     return `${nm(a)}${where}`;
   });
-  if (e.kind === "spoof" || e.kind === "boss") acts.unshift("依頼に「別の方法で確かめる」");
+  if (e.kind === "spoof" || e.kind === "boss") acts.unshift(`依頼に「${VF.skill}」（${VF.name}）`);
   if (["bait", "key", "crack", "insider"].includes(e.kind) && S.avail.has("watch") && !acts.some(t => t.includes("見張り"))) acts.push("入り込まれたら「見張りを置く」");
   return acts.join("、") || "守りを重ねる";
 }
@@ -1450,7 +1451,7 @@ function ready(sp) {
     case "bait": return on("firewall") || timerOn("train", first, sp.time);
     case "key": return has(at, "door") || on("mfa") || has(at, "mfa");
     case "crack": return gate || (!S.cracks.has(at) && (timerOn("patch", at, sp.time) || on("zeroday") || !S.st.crackEvery));
-    case "ransom": return gate || S.globals.has("backup") || (!S.cracks.has(at) && (timerOn("patch", at, sp.time) || !S.st.crackEvery));
+    case "ransom": return gate || S.globals.has("backup") || (!S.cracks.has(at) && (timerOn("patch", at, sp.time) || on("zeroday") || !S.st.crackEvery));
     case "insider": return has(first, "watch");
     case "open": return has("shared", "patrol") || on("sweep");
     case "lost": return S.globals.has("carry") || on("encrypt");
@@ -1531,7 +1532,7 @@ function renderBudget() {
 function renderReqs() {
   $("reqs").innerHTML = S.reqs.map(q => `<div class="req"><small>INCOMING CALL・のこり ${Math.max(0, Math.ceil(q.until - S.t))}秒</small>
     <p>${esc(q.sp.hint)}<br><b>「至急、情報を送ってほしい。今すぐ頼む。」</b></p>
-    <div class="row"><button class="warn" data-q="${q.id}" data-v="0">すぐ対応する</button><button class="ok" data-q="${q.id}" data-v="1">別の方法で確かめる</button></div></div>`).join("");
+    <div class="row"><button class="warn" data-q="${q.id}" data-v="0">すぐ対応する</button><button class="ok" data-q="${q.id}" data-v="1" title="${esc(VF.desc)}">${esc(VF.skill)}</button></div></div>`).join("");
 }
 // 予兆の一覧（A, B, C… の札と、のこり秒数・結果）
 function renderHints() {
@@ -1571,7 +1572,15 @@ function renderActions() {
     const fe = (R.fees || {})[a.id] && !st.tutorial && !(V2.wallHold && a.id === "split") ? `・維持${R.fees[a.id]}` : "";
     const cost = `予算${a.cost}${fe}` + (a.upkeep ? `・業務-${a.upkeep}` : a.once ? `・業務-${a.once}` : "");
     return `<button data-a="${a.id}" class="${S.sel === a.id ? "sel" : ""} ${act ? "on" : ""}" ${dis ? "disabled" : ""} title="${esc(a.desc + (a.upkeep ? `（置いている間、10秒ごとに業務ゲージ-${a.upkeep}）` : ""))}"><span class="sk">${esc(sk(a)).replace(/・/g, "・<wbr>").replace(/（/g, "<wbr>（")}${(S.skill[a.id] || 0) >= ultNeed(a.id) ? ` <b style="color:var(--gold)">★</b>` : ""}</span>${a.skill ? `<span class="pl">${esc(a.name)}</span>` : ""}<small>${cl > 0 && !act0 ? `あと${cl}秒` : cost}</small></button>`;
-  }).join("");
+  }).join("") + verifyButton();
+}
+// ナリスマ（なりすまし）への守り。電話のカードと同じ「コールバック・チェック」を、守りの一覧からも押せるようにする
+// 効果・コストは電話のカードの「コールバック・チェック」とまったく同じ（業務-2・予算なし）。電話が来ていないときは押せない
+function verifyButton() {
+  if (!V2.verifyButton || !S.st.nodes.some(n => n.id === "phone")) return "";
+  const tw = curTut(), call = S.reqs[0];
+  const dis = !call || S.over || (tw && (tw.wait === "next" || tw.wait === "auto" || tw.wait === "pages" || (tw.only && !tw.only.includes("verify"))));
+  return `<button data-verify="1" class="${call ? "call" : ""}" ${dis ? "disabled" : ""} title="なりすましの電話が来たら、いつもの連絡先にかけ直して本物か確かめる"><span class="sk">${esc(VF.skill).replace(/・/g, "・<wbr>")}</span><span class="pl">${esc(VF.name)}</span><small>${call ? "業務-2" : "電話が来たら押す"}</small></button>`;
 }
 // 必殺技のボタンと理解ゲージ
 function renderUlts() {
@@ -1579,7 +1588,7 @@ function renderUlts() {
   const ready = srcs.filter(s => (S.skill[s] || 0) >= ultNeed(s));
   const prog = srcs.filter(s => ((S.skill[s] || 0) > 0 || ultLockLeft(s) > 0 || S.ultUsed[s]) && (S.skill[s] || 0) < ultNeed(s) && S.ults.has(ULT_OF[s]));
   let u = ready.map(s => `<button data-u="${s}"><span style="font-size:11px;letter-spacing:1px">▶ READY・タップで発動</span><br>${esc(sk(D.ultimates[ULT_OF[s]]))}<br><small>${esc(D.ultimates[ULT_OF[s]].name)}：${esc(D.ultimates[ULT_OF[s]].desc)}</small></button>`).join("")
-    + prog.map(s => `<p class="meter">${esc(ACT[s] ? sk(ACT[s]) : "確かめる")} → ${esc(sk(D.ultimates[ULT_OF[s]]))}：${ultLockLeft(s) > 0 ? `<span style="color:var(--gold)">クールタイム中・あと約${Math.ceil(ultLockLeft(s) / 10) * 10}秒</span>` : `${S.ultUsed[s] ? "再充電" : "理解ゲージ"} <span style="display:inline-block;width:60px;height:6px;border:1px solid var(--gold);vertical-align:middle"><span style="display:block;height:100%;width:${(S.skill[s] || 0) / ultNeed(s) * 100}%;background:var(--gold)"></span></span> ${S.skill[s] || 0} / ${ultNeed(s)}`}</p>`).join("");
+    + prog.map(s => `<p class="meter">${esc(ACT[s] ? sk(ACT[s]) : VF.skill)} → ${esc(sk(D.ultimates[ULT_OF[s]]))}：${ultLockLeft(s) > 0 ? `<span style="color:var(--gold)">クールタイム中・あと約${Math.ceil(ultLockLeft(s) / 10) * 10}秒</span>` : `${S.ultUsed[s] ? "再充電" : "理解ゲージ"} <span style="display:inline-block;width:60px;height:6px;border:1px solid var(--gold);vertical-align:middle"><span style="display:block;height:100%;width:${(S.skill[s] || 0) / ultNeed(s) * 100}%;background:var(--gold)"></span></span> ${S.skill[s] || 0} / ${ultNeed(s)}`}</p>`).join("");
   const act = Object.keys(S.active).filter(on).map(k => `${sk(D.ultimates[k])}（${S.active[k] - S.t > 500 ? "ステージ中" : "のこり" + Math.ceil(S.active[k] - S.t) + "秒"}）`);
   if (act.length) u += `<p>発動中：${esc(act.join("、"))}</p>`;
   if (V2.ultFx) { const on1 = Object.keys(S.active).filter(on)[0] || ""; if ($("board").dataset.ult !== on1) $("board").dataset.ult = on1; } // 効いている間はマップのふちが光る
@@ -1806,6 +1815,7 @@ function drawFoes() {
 $("map").addEventListener("click", ev => { const g = ev.target.closest(".node"); if (g) clickNode(g.dataset.id); });
 $("map").addEventListener("keydown", ev => { const g = ev.target.closest(".node"); if (g && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); clickNode(g.dataset.id); } });
 $("actions").addEventListener("click", ev => { if (dragDone) { dragDone = false; return; } const b = ev.target.closest("button[data-a]"); if (b && !b.disabled) clickAction(b.dataset.a); });
+$("actions").addEventListener("click", ev => { const b = ev.target.closest("button[data-verify]"); if (b && !b.disabled && S.reqs[0]) answer(S.reqs[0].id, true); });
 
 // 守りのボタンを押したまま、マップの場所まで引っぱって置く（マウスはそのまま、タッチは少し長押ししてから）
 let drag = null, dragDone = false;
@@ -1905,7 +1915,8 @@ function selectStage() {
   modal(`<h3>ミナトハラ防衛作戦</h3><p>町の情報を守り、ミラージュを倒そう。　${count} / 7</p>
     <div class="road">${D.stages.map((st,i)=>{
       if (TUT_SHOP && st.tutorial) return ""; // パン屋のステージはマップに出さない
-      const open = i === 0 || (TUT_SHOP && i === FIRST) || cleared.has(D.stages[i-1].id) || cleared.has(st.id);
+      // 開発者モード（rules.v2.devMode、URL に ?dev=1）のときは、全ステージを最初から選べる。ふつうに開いたときは今までどおり
+      const open = !!window.LL_DEV || i === 0 || (TUT_SHOP && i === FIRST) || cleared.has(D.stages[i-1].id) || cleared.has(st.id);
       const rank = best[st.id]?.rank || "";
       const score = stars[st.id] || 0;
       const status = !open ? "未解放" : cleared.has(st.id) ? ("★".repeat(score) || "CLEAR")+" "+rank : "挑戦する";
@@ -1970,6 +1981,15 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 window.LL_DEBUG = { get S() { return S; }, tick, newStage, helpFor, clickNode, clickAction, answer, useUlt }; // clickNode などはバランス確認用（tools/balance_sim.js）
+// 開発者モード（rules.v2.devMode）のコマンド。js/dev.js から呼ぶ。ふつうに開いたときは作らない
+if (window.LL_DEV) window.LL_DEBUG.dev = {
+  stages: () => D.stages.map((st, i) => ({ i, place: st.place, hidden: TUT_SHOP && !!st.tutorial })),
+  play: (i, skipTry) => newStage(i, skipTry ? {} : undefined), // skipTry：体験フェーズを飛ばして本番から
+  map: selectStage,
+  budget: () => { if (S && !S.over) { S.budget = R.budgetMax; S.dirty = true; } },
+  ult: () => { if (S && !S.over) { Object.keys(ULT_OF).forEach(a => { if (S.ults.has(ULT_OF[a])) S.skill[a] = ultNeed(a); }); S.dirty = true; } },
+  clear: () => { if (S && !S.over && !S.st.tutorial) { finish(); return true; } return false; }
+};
 showTitle();
 requestAnimationFrame(loop);
 }
