@@ -828,7 +828,7 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 function addLog(type, text, term, en, extra) { S.log.push({ type, text, term, en, t: S.t, ...extra }); S.dirty = true; }
 
 function addCracks() {
-  if (on("zeroday") || on("blackbox")) return;
+  if (on("zeroday")) return;
   // ひびは、ひびが入りうる入口（サイトとメール）のうち、パッチで守られていない所のどれか1つにできる。本番では場所がランダム
   const open = S.st.nodes.filter(n => CRACKABLE.includes(n.id) && !timerOn("patch", n.id) && !S.cracks.has(n.id));
   const pick = S.st.tutorial ? open.filter(n => n.id === "web") : open.length ? [open[Math.floor(Math.random() * open.length)]] : [];
@@ -860,7 +860,7 @@ function blocked(enemyKey, how, viaAction, quiet, en) {
   if (S.fxNode) hit(S.fxNode, "guard");
   const e = D.enemies[enemyKey];
   const GEN = { watch: `見張りが、潜んでいた${e.name}を見つけて追い出した。`, soc: "監視センターが、ネットワーク中の敵を見つけて追い出した。",
-    encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", sweep: "一斉パトロールが、設定ミスや置き忘れをまとめて見つけて直した。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
+    encrypt: "金庫の中身が隠されていて、持ち出された情報は読めなかった。", sweep: "一斉パトロールが、設定ミスをまとめて見つけて直した。", deepfake: "ディープフェイク検知が、偽の声と映像を見破った。" };
   const text = (e.block && e.block[how]) || GEN[how] || "守りが敵を止めた。";
   const term = (ACT[how] && ACT[how].term) || (D.ultimates[how] && D.ultimates[how].name) || (how === "verify" ? "本人確認" : "");
   const head = how === "airule" ? `${e.name}の「社外のAIへの流出」を止めた。` : `${e.name}を止めた。`;
@@ -925,7 +925,7 @@ const vaultRate = () => (on("encrypt") ? 0 : (S.st.nodes.some(n => n.kind === "v
 
 function entryCheck(sp, kind) {
   const at = sp.at;
-  if (on("firewall")) return ["firewall"];
+  if (on("firewall") && kind !== "key") return ["firewall"]; // ファイアウォールは怪しい通信を止める。正しい合鍵でのログインは通る
   if (kind === "key" && on("mfa")) return ["mfa"];
   if (has(at, "door")) return ["door", "door"];
   if (kind === "key" && has(at, "mfa")) return ["mfa", "mfa"];
@@ -966,7 +966,6 @@ function spawnAt(sp) {
       if (has("shared", "patrol")) return blocked(key, "patrol");
       return leak(D.damage.open, key);
     case "lost":
-      if (on("sweep")) return blocked(key, "sweep", "sweep");
       if (S.globals.has("carry")) return blocked(key, "carry");
       if (vaultRate() < 1) { const r = vaultRate(); blocked(key, "encrypt", "encrypt", r > 0); if (r > 0) leak(D.damage.lost * r, key, "端末の中身は隠されていたが、少しだけ情報が読まれた。"); return; }
       return leak(D.damage.lost, key);
@@ -1042,8 +1041,9 @@ function tick(dt) {
   const end = st.path.length - 1;
   S.enemies.forEach(en => {
     if (en.ransom || en.i >= end) return;
-    const slow = has(st.path[en.i], "split") || on("zerotrust");
+    const slow = has(st.path[en.i], "split"), p0 = en.p;
     en.p += dt / edgeSec() * (slow ? 0.5 : 1);
+    if (on("zerotrust") && p0 < 0.5) en.p = Math.min(en.p, 0.45); // ゼロトラスト：部屋を移るたびに確認が入り、今の部屋から先へ進めない
     if (en.p >= 1) { en.i++; en.p = 0; }
   });
   S.enemies = S.enemies.filter(en => {
@@ -1330,7 +1330,7 @@ function ultFx(u, hits) {
   const parts = {
     firewall: nodes("entrance").map(n => at(n, "flame", "<b></b><b></b><b></b>")).join(""),
     mfa: nodes("entrance").map(n => at(n, "lock2", "<b>🔒</b><b>🔒</b><em>認証コード ✓</em>")).join(""),
-    sweep: `<i class="scan"></i>` + nodes(["shared", "exit"]).map(n => at(n, "check", "✓")).join(""),
+    sweep: `<i class="scan"></i>` + nodes(["shared", "exit"]).filter(n => n.id !== "device").map(n => at(n, "check", "✓")).join(""),
     zeroday: nodes("entrance").map(n => at(n, "patch", "PATCH")).join(""),
     soc: `<i class="grid4"></i>` + (foes().length ? foes() : nodes(["desk", "shared"])).map(n => at(n, "aim", "")).join(""),
     zerotrust: S.st.path.map(id => at(node(id), "gate", "VERIFY")).join(""),
@@ -1348,7 +1348,7 @@ function useUlt(src) {
   const nBlocks0 = S.log.filter(l => l.type === "block").length;
   S.skill[src] = 0; S.ultUsed[src] = true; if (R.ultCooldown && !S.st.tutorial) S.ultLock[src] = S.t + R.ultCooldown; book.add(u); store.set("book", [...book]);
   if (U.sec) S.active[u] = S.t + U.sec;
-  if (u === "zeroday" || u === "blackbox") S.cracks.clear();
+  if (u === "zeroday") S.cracks.clear();
   if (u === "soc") { S.enemies.filter(en => !en.ransom).forEach(en => atNode(where(en), () => blocked(en.key, "soc", "soc", false, en.uid))); S.enemies = S.enemies.filter(en => en.ransom); }
   if (u === "restore") { S.enemies.filter(en => en.ransom).forEach(en => blocked(en.key, "backup", "restore")); S.enemies = S.enemies.filter(en => !en.ransom); S.frozen.clear(); }
   if (u === "deepfake") S.reqs.slice().forEach(q => answer(q.id, true));
@@ -1420,12 +1420,12 @@ function ready(sp) {
   const gate = on("firewall") || has(at, "door");
   switch (e.kind) {
     case "bait": return on("firewall") || timerOn("train", first, sp.time);
-    case "key": return gate || on("mfa") || has(at, "mfa");
-    case "crack": return gate || (!S.cracks.has(at) && (timerOn("patch", at, sp.time) || on("zeroday") || on("blackbox") || !S.st.crackEvery));
+    case "key": return has(at, "door") || on("mfa") || has(at, "mfa");
+    case "crack": return gate || (!S.cracks.has(at) && (timerOn("patch", at, sp.time) || on("zeroday") || !S.st.crackEvery));
     case "ransom": return gate || S.globals.has("backup") || (!S.cracks.has(at) && (timerOn("patch", at, sp.time) || !S.st.crackEvery));
     case "insider": return has(first, "watch");
     case "open": return has("shared", "patrol") || on("sweep");
-    case "lost": return S.globals.has("carry") || on("encrypt") || on("sweep");
+    case "lost": return S.globals.has("carry") || on("encrypt");
     case "spoof": return on("deepfake") || (S.st.boss && S.bossHp === 0);
   }
   return false;
@@ -1433,7 +1433,7 @@ function ready(sp) {
 // 今その敵を止める予定の「一度で外れる守り」（同じ守りが二体目までは止められないことを予兆に出すため）
 function blockerOf(sp) {
   const e = D.enemies[sp.enemy], at = sp.at, first = S.st.path[0], one = a => (R.singleUse || []).includes(a);
-  if (on("firewall")) return null;
+  if (on("firewall") && e.kind !== "key") return null;
   const pick = (nid, a) => (one(a) && (nid === "*" ? S.globals.has(a) : has(nid, a)) ? nid + ":" + a : null);
   switch (e.kind) {
     case "key": return on("mfa") ? null : pick(at, "door") || pick(at, "mfa");
@@ -1441,14 +1441,14 @@ function blockerOf(sp) {
     case "ransom": return pick(at, "door") || (S.cracks.has(at) ? pick("*", "backup") : null);
     case "insider": return pick(first, "watch");
     case "open": return on("sweep") ? null : pick("shared", "patrol");
-    case "lost": return on("sweep") || on("encrypt") ? null : pick("*", "carry");
+    case "lost": return on("encrypt") ? null : pick("*", "carry");
   }
   return null;
 }
 const SHOW = 3; // 対応済み・結果を残す秒数
 function upcoming(keep) { // keep: マップ用。対応済みでも、敵が入口に着くまで道筋を残す
   const reveal = (S.timers.test || 0) > S.t || on("blackbox");
-  const win = reveal ? 20 : warnSec();
+  const win = on("blackbox") ? 30 : reveal ? 20 : warnSec(); // ブラックボックステストは「外から試す」より先まで見える
   S.tags = S.tags || {}; S.tagN = S.tagN || 0;
   const list = [];
   const used = new Set();
