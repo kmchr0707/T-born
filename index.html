@@ -98,6 +98,20 @@
 <script src="js/data.js"></script>
 <script src="js/storage_scope.js"></script>
 <script src="js/ai_text.js"></script>
+<script>
+// 保存先の切り替え後、本体が設定を読み込む前に未設定の項目だけ補う。
+(() => {
+  try {
+    const key = 'leaklock.settings';
+    const saved = JSON.parse(localStorage.getItem(key)) || {};
+    if (saved.diff == null || saved.speed == null) {
+      saved.diff ??= 'easy';
+      saved.speed ??= 0.75;
+      localStorage.setItem(key, JSON.stringify(saved));
+    }
+  } catch { /* 保存を利用できない場合は本体の既定値で続行 */ }
+})();
+</script>
 <script src="js/game.js"></script>
 <script src="js/ult_show.js"></script>
 <dialog id="gallery" aria-labelledby="galleryTitle">
