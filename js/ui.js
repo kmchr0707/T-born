@@ -210,7 +210,7 @@
       row(a, a.target.includes('global') ? '全体' : places.map(n => n.name).join(' ／ '), (targets[a.id] || a.desc) + price);
     }
     const phone = data.rules.v2?.verifyButton && state.st.nodes.find(n => n.id === 'phone');
-    if (phone) row({ skill: '別の方法で確かめる', name: '本人確認', target: ['entrance'] }, phone.name, 'ナリスマのなりすましの電話を見破る。電話が来たら、カードかこのボタンで押す。（予算なし・業務-2）');
+    if (phone) row({ skill: data.verify.skill, name: data.verify.name, target: ['entrance'] }, phone.name, 'ナリスマのなりすましの電話を見破る。電話が来たら、カードかこのボタンで押す。（予算なし・業務-2）');
     // 既存の一時停止判定を利用。ゲームの状態は書き換えない。
     byId('modal').hidden = false;
     guide.showModal();
@@ -274,8 +274,8 @@
     insider: '入口を通らない。机やその先に見張りを置く。',
     lost: '「デバイス・ルール」（持ち出しを決める）で予防。金庫の暗号化で被害を軽減。',
     open: '共有場所で「コンフィグ・パトロール」（見回る）を使い、公開リンクを閉じる。',
-    spoof: '依頼には「別の方法で確かめる」で回答する。',
-    boss: '「AIガバナンス」（AIの使い方を決める）で流出を止め、偽の依頼は本人確認する。'
+    spoof: '依頼には「' + data.verify.skill + '」（' + data.verify.name + '）で答える。',
+    boss: '「AIガバナンス」（AIの使い方を決める）で流出を止め、偽の依頼は「' + data.verify.skill + '」で見破る。'
   };
   const storageKey = 'leaklock.threats.v1';
   let saved = {}, persistent = true;
@@ -641,7 +641,7 @@
     if (s.reqs.length) {
       key = s.reqs[0].sp.enemy;
       phase = '着信中';
-      text = '送信前に「別の方法で確かめる」を選ぼう。';
+      text = '送信前に「' + data.verify.skill + '」を選ぼう。';
       urgent = true;
     } else if (s.st.drill) {
       phase = '練習中';
@@ -671,7 +671,7 @@
         lost:['carry','device'], bait:['train',path[0]], insider:['watch',path[0]],
         spoof:[null,'phone']
       })[kind] || [];
-      if (kind === 'spoof') text = '依頼が来たら別の方法で本人確認。';
+      if (kind === 'spoof') text = '依頼が来たら「' + data.verify.skill + '」。';
     } else if (s.aiLive && !s.globals.has('airule')) {
       key = s.st.boss;
       phase = '社外AIへ流出中';
@@ -789,7 +789,7 @@
       mode = '観察';
       if (step.setup === 'verify') {
         target = byId('reqs').querySelector('[data-v="1"]');
-        if (target) { mode = '操作'; label = '「別の方法で確かめる」を押す'; }
+        if (target) { mode = '操作'; label = '「' + data.verify.skill + '」を押す'; }
         else { label = '着信を待つ'; places = ['phone']; }
       } else {
         const drill = data.drills[prev?.setup];
