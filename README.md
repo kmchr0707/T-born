@@ -7,7 +7,9 @@ ShipLabHackathonの作品
 
 ### 遊び方
 
-`index.html` をブラウザで開くだけで遊べます（インストール不要）。タイトル画面の「はじめる」で、最初はチュートリアル「見習い初日：町のパン屋さん」から始まります。設定画面でむずかしさやゲームの速さを変えられます。
+ブラウザで今すぐ遊べます：**https://kmchr0707.github.io/T-born/** （GitHub Pages）
+
+ダウンロードした場合も、`index.html` をブラウザで開くだけで遊べます（インストール不要）。タイトル画面の「はじめる」で、最初はチュートリアル「見習い初日：町のパン屋さん」から始まります。設定画面でむずかしさやゲームの速さを変えられます。
 
 使えるLOCKはステージが進むごとに増えていきます。新しい敵のLEAKが初めて出た瞬間にゲームが止まり、その敵と、効く新しいLOCKの説明が出ます。どのステージで何を解放するかは、`js/data.js` の各ステージの `unlock` で決めています。
 
@@ -183,6 +185,7 @@ Qwen3.5 では、学習した部分（LoRA）の重みの名前（`…model.lang
 | 敵キャラクターのイラスト | ChatGPT（OpenAI）の画像生成AI（2026年12月17日生成）。企画・設定は制作チーム | [OpenAI 利用規約](https://openai.com/policies/terms-of-use/) に従って使用 |
 | LEAKの「町の声」・「アオイ先輩のひとこと」 | Adaption（AutoScientist）で LoRA 学習した `Qwen/Qwen3-4B-Base` | ベースモデル：[Qwen/Qwen3-4B-Base](https://huggingface.co/Qwen/Qwen3-4B-Base)（Apache License 2.0） |
 | BGM（チュートリアル・通常ステージ） | 楽曲「Breach（DARK MIX）」。ChatGPT（OpenAI）によるAI作曲と、プログラムによる音声合成で制作 | [OpenAI 利用規約](https://openai.com/policies/terms-of-use/) に従って使用 |
+| BGM（ステージ7・ラスボス戦） | 楽曲「Null Throne」（WAV）。音源はこのリポジトリに収録：[`assets/audio/final-bgm-null-throne.wav`](assets/audio/final-bgm-null-throne.wav) | 音源収録先：kmchr0707/T-born（GitHub） |
 | 必殺技の効果音（10種） | ブラウザの Web Audio API で、プログラムから合成（js/ult_show.js）。外部の音源・素材は使っていない | 本プロジェクトのコード（ライセンスは本リポジトリと同じ） |
 | 文字（フォント） | JetBrains Mono、Noto Sans JP、DotGothic16（先輩AOIのセリフ用）（Google Fonts から読み込み） | [SIL Open Font License 1.1](https://openfontlicense.org/) |
 | プログラムの作成 | 制作チームが Claude Code（Anthropic）を使って作成 | — |
