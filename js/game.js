@@ -19,6 +19,7 @@ const D = window.LL_DATA;
 const R = D.rules;
 // チュートリアル改善（data.js の rules.v2）。項目ごとに false / 0 にすると、その部分だけ前の形に戻る
 const V2 = R.v2 || {};
+const TERMS = window.LL_TERMS || { fix: t => t, ai: t => t }; // 呼び名の置きかえ（js/terms.js）
 if (V2.extraSec) D.stages.forEach(s => { if (!s.tutorial) s.time += V2.extraSec; }); // 本番を長くする
 if (V2.tutorial) D.stages.forEach(s => { if (s.tutorial && s.v2) Object.assign(s, s.v2); }); // 自由に守る時間を長くしたチュートリアル
 // rules.v2.tutorialOnce：チュートリアルは制限時間なし。台本の2体だけが来て、守りを1回ずつ体験したら終わる
@@ -80,6 +81,7 @@ const reduceMotion = () => window.matchMedia && matchMedia("(prefers-reduced-mot
 // rules.v2.bigGuide のときは、出し終わったら「」の言葉（技名や場所）に色をつける
 const typeDone = (el, text) => { if (V2.bigGuide) el.innerHTML = esc(text).replace(/「([^」]+)」/g, '<em class="kw">「$1」</em>'); else el.textContent = text; };
 function typeText(el, text) {
+  text = TERMS.fix(text); // 呼び名（rules.v2.leakLockNames）。文字送りの途中で「守」だけが見えないよう、先に置きかえる
   clearInterval(typeText.tm); typeText.tm = 0; typeText.el = el; typeText.full = text;
   if (reduceMotion()) { typeDone(el, text); return; }
   let i = 0; el.textContent = "";
@@ -224,7 +226,7 @@ function aiHint(enemy, at) {
   const same = AI.hints.filter(h => h.enemy === enemy && h.stage === S.st.id && (!h.places || !h.places.length || h.places.includes(S.st.id)) && !(V2.aiNoRepeat && S.aiUsed && S.aiUsed.has(h.text)));
   const h = pickOne(same.filter(h => h.at === at)) || pickOne(same.filter(h => !h.at));
   if (h && S.aiUsed) S.aiUsed.add(h.text);
-  return h ? h.text : "";
+  return h ? TERMS.ai(h.text) : ""; // モデルの文はそのまま。表示のときだけ呼び名を合わせる
 }
 // ゲームオーバーのときのアオイ先輩のひとこと：負けた理由と最後に漏らした敵が同じ文を優先する
 function aiAdvice(reason, enemy) {
@@ -232,7 +234,7 @@ function aiAdvice(reason, enemy) {
   const r = AI.advice.filter(a => a.reason === reason && (!a.places || !a.places.length || a.places.includes(S.st.id)));
   const e = r.filter(a => a.enemy === enemy);
   const a = pickOne(e.filter(a => a.stage === S.st.id)) || pickOne(e) || pickOne(r);
-  return a ? a.text : "";
+  return a ? TERMS.ai(a.text) : ""; // モデルの文はそのまま。表示のときだけ呼び名を合わせる
 }
 function fillWave() {
   const st = S.st;
@@ -395,6 +397,7 @@ function buildTry(idx, keys) {
   else steps.push({ wait: "pages", pages: [`<h4>${tut ? "チュートリアル" : "ためしステージ"}</h4><h3>${esc(st.place)}</h3><p>${tut ? "ようこそ、見習いホワイトハッカーさん。先輩のアオイだよ。守りのコマンドを1つずつ体験しよう。終わったら、そのまま本番だ！" : "新しい守りを、本番の前にさわってみよう。"}</p>
     <p class="term">${names.map(esc).join("　")}</p><p><small>ここでは負けない。維持費もクールタイムもない。</small></p>`],
     lastRow: `<button class="ok" id="dGo">ためしてみる</button><button id="dSkip" ${drilled.has(st.id) ? "" : "hidden"}>飛ばして本番へ</button>` });
+  let leakTold = false;
   keys.forEach(k => {
     const d = D.drills[k], e = D.enemies[d.enemy || d.boss], name = drillName(k);
     if (k === "verify") {
@@ -403,7 +406,9 @@ function buildTry(idx, keys) {
     } else {
       const where = d.place ? `「${st.nodes.find(x => x.id === d.place).name}」へ！` : "ボタンを押すだけ！";
       const pl = d.place && st.nodes.find(x => x.id === d.place).name;
-      steps.push(V2.aoiDo ? { setup: k, wait: "place:" + k, only: [k], at: d.place, text: `「${e.name}」が来る！`, do: pl ? `「${name}」を「${pl}」に置く` : `「${name}」を押す` }
+      // 呼び名を LEAK にしたとき（rules.v2.leakLockNames）は、チュートリアルで最初の敵が出た瞬間に、LEAK が何かをひとことだけ言う
+      const leakWord = TERMS.on && tut && !leakTold ? (leakTold = true, " LEAKは、敵が来るサインだよ。") : "";
+      steps.push(V2.aoiDo ? { setup: k, wait: "place:" + k, only: [k], at: d.place, text: `「${e.name}」が来る！${leakWord}`, do: pl ? `「${name}」を「${pl}」に置く` : `「${name}」を押す` }
         : { setup: k, wait: "place:" + k, only: [k], at: d.place, text: `「${e.name}」が来る！「${name}」を${d.place ? where : "使おう。" + where}` });
       if (!d.noBlock) steps.push({ wait: "block", text: V2.aoiDo ? "見てて！" : "時間が動くよ。見てて！" });
     }
