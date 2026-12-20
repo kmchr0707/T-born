@@ -1799,14 +1799,20 @@ function drawFoes() {
     for (let i = 0; i <= 6; i++) pts.push(`${cx - w - (i % 2 ? 7 : 0)},${cy + h - i * h / 3}`);
     return `<polygon points="${pts.join(" ")}" fill="none" stroke="#ff3b5c" stroke-width="2" opacity="${blink}" pointer-events="none"/>`;
   }).join("");
+  // rules.v2.wallHold：壁で閉じこめている敵は、部屋ごとに1体だけ描き、STOP に人数を添える（何体いても表示が増えない）
+  const heldN = {}, heldShown = new Set();
+  S.enemies.forEach(en => { if (walledIn(en)) heldN[en.i] = (heldN[en.i] || 0) + 1; });
   $("foes").innerHTML = appr + jag + fx + badges + S.enemies.map(en => {
+    const held = walledIn(en);
+    if (held && heldShown.has(en.i)) return "";
+    if (held) heldShown.add(en.i);
     const a = node(st.path[en.i]), b = node(st.path[Math.min(en.i + 1, st.path.length - 1)]);
     const [x1, y1] = P(a), [x2, y2] = P(b), e = D.enemies[en.key];
-    const k = where(en), i = (per[k] = (per[k] || 0) + 1) - 1;
+    const k = held ? "held:" + en.i : where(en), i = (per[k] = (per[k] || 0) + 1) - 1;
     const ex = x1 + (x2 - x1) * en.p - 30 + i * 30, ey = y1 + (y2 - y1) * en.p - 60;
     // 壁（部屋を分ける）で遅くなっている敵には SLOW を出す（rules.v2.wallHold：壁で止まっている敵には STOP）
-    const walled = !en.ransom && en.i < st.path.length - 1 && has(st.path[en.i], "split") && (!V2.wallHold || en.p < 0.5);
-    const slow = walled ? `<text x="${ex}" y="${ey - (en.hidden ? 22 : 52)}" text-anchor="middle" font-family="${MONO}" font-size="11" font-weight="700" fill="#2ef2c0" stroke="#05080b" stroke-width="3" paint-order="stroke">${V2.wallHold ? "STOP" : "SLOW"}</text>` : "";
+    const walled = !en.ransom && en.i < st.path.length - 1 && has(st.path[en.i], "split") && (!V2.wallHold || held);
+    const slow = walled ? `<text x="${ex}" y="${ey - (en.hidden ? 22 : 52)}" text-anchor="middle" font-family="${MONO}" font-size="11" font-weight="700" fill="#2ef2c0" stroke="#05080b" stroke-width="3" paint-order="stroke">${V2.wallHold ? (held && heldN[en.i] > 1 ? `STOP ×${heldN[en.i]}` : "STOP") : "SLOW"}</text>` : "";
     if (en.hidden) return `<g><polygon points="${ex},${ey - 17} ${ex + 17},${ey} ${ex},${ey + 17} ${ex - 17},${ey}" fill="none" stroke="#ff3b5c" stroke-opacity=".6" stroke-dasharray="3 3"/><text x="${ex}" y="${ey + 6}" text-anchor="middle" font-family="${MONO}" font-size="16" font-weight="700" fill="#ff3b5c" fill-opacity=".7">?</text>${slow}</g>`;
     return `<g>${foeArt(en.key, 60, ex - 30, ey - 34)}<text x="${ex}" y="${ey - 38}" text-anchor="middle" font-family="${MONO}" font-size="12" font-weight="700" fill="${e.color}" stroke="#05080b" stroke-width="3" paint-order="stroke">${esc(e.name)}</text>${slow}</g>`;
   }).join("");
